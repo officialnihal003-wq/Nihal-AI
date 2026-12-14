@@ -182,8 +182,10 @@ app.post("/api/image", async (req, res) => {
       file && typeof file.data === "string" &&
       ["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)
     );
-    const textPrompt = await understandImagePrompt(rawPrompt, hasReferenceImage);
+    let textPrompt = rawPrompt;
 
+    // Prefer the fast Cloudflare image path first; skip the extra prompt-rewrite round trip for quicker results.
+    // If Cloudflare is unavailable, the Gemini fallback below still gets an art-directed prompt.
     // Prefer Cloudflare Workers AI for image generation when its free-tier credentials are configured.
     // This keeps image generation independent from Gemini's separate image quota.
     if (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
@@ -222,6 +224,8 @@ app.post("/api/image", async (req, res) => {
         // Keep the existing Gemini path as a fallback if Cloudflare is temporarily unavailable.
       }
     }
+
+    textPrompt = await understandImagePrompt(rawPrompt, hasReferenceImage);
 
     const files = attachments.slice(0, 1).filter(file =>
       file && typeof file.data === "string" &&
