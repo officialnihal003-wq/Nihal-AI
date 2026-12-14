@@ -8,6 +8,9 @@ app.use(express.static(path.join(__dirname, "public")));
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 const API_KEY = () => process.env.GEMINI_API_KEY;
 
+const CLOUDFLARE_ACCOUNT_ID = () => process.env.CLOUDFLARE_ACCOUNT_ID;
+const CLOUDFLARE_API_TOKEN = () => process.env.CLOUDFLARE_API_TOKEN;
+
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, configured: Boolean(API_KEY()), imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image" });
 });
@@ -66,6 +69,46 @@ app.post("/api/image", async (req, res) => {
     if (!String(prompt).trim()) return res.status(400).json({ error: "Image ka description likho." });
 
     const textPrompt = String(prompt).slice(0, 5000);
+
+    // Prefer Cloudflare Workers AI for image generation when its free-tier credentials are configured.
+    // This keeps image generation independent from Gemini's separate image quota.
+    if (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
+      try {
+        const cfResponse = await fetch(
+          "https://api.cloudflare.com/client/v4/accounts/" +
+            encodeURIComponent(CLOUDFLARE_ACCOUNT_ID()) +
+            "/ai/run/@cf/black-forest-labs/flux-1-schnell",
+          {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + CLOUDFLARE_API_TOKEN(),
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ prompt: textPrompt }),
+            signal: AbortSignal.timeout(180000)
+          }
+        );
+        const cfData = await cfResponse.json();
+        if (!cfResponse.ok || cfData.success === false) {
+          const cfError = new Error(
+            cfData.errors?.map(item => item.message).join("; ") ||
+            cfData.error || "Cloudflare image generation failed."
+          );
+          cfError.status = cfResponse.status;
+          throw cfError;
+        }
+        const imageData = cfData.result?.image;
+        if (!imageData) throw new Error("Cloudflare ne image return nahi ki.");
+        return res.json({ reply: "Image ready hai!", image: imageData, mimeType: "image/jpeg" });
+      } catch (cfError) {
+        console.error("Cloudflare image generation failed:", JSON.stringify({
+          status: cfError.status || null,
+          error: cfError.message || "unknown"
+        }));
+        // Keep the existing Gemini path as a fallback if Cloudflare is temporarily unavailable.
+      }
+    }
+
     const files = attachments.slice(0, 1).filter(file =>
       file && typeof file.data === "string" &&
       ["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)
@@ -134,9 +177,13 @@ app.post("/api/image", async (req, res) => {
         backupError: backupError.message || "unknown"
       }));
       const status = backupError.status || lastError?.status || 502;
-      const message = [429, 500, 502, 503, 504].includes(status)
-        ? "Dono image models abhi busy hain. Thodi der baad dobara try karein."
-        : backupError.message || lastError?.message || "Image generation failed.";
+      const combinedError = String(lastError?.message || "") + " " + String(backupError.message || "");
+      const isQuotaZero = /quota|limit:\\s*0|free.?tier/i.test(combinedError);
+      const message = isQuotaZero
+        ? "Google ke free image models ka quota abhi 0 hai. Free image generation ke liye Cloudflare setup pending hai."
+        : [429, 500, 502, 503, 504].includes(status)
+          ? "Image provider abhi busy hai ya free limit reach ho gayi hai. Thodi der baad try karein."
+          : backupError.message || lastError?.message || "Image generation failed.";
       return res.status(status).json({ error: message });
     }
   } catch (error) {
