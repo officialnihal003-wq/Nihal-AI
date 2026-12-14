@@ -231,7 +231,7 @@ app.post("/api/youtube", async (req, res) => {
 
 app.post("/api/image", async (req, res) => {
   try {
-    if (!API_KEY()) return res.status(503).json({ error: "Server par Gemini API key configure nahi hai." });
+    if (!API_KEY() && !(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())) return res.status(503).json({ error: "Image generation ke liye Cloudflare AI ya Gemini credentials configure nahi hain." });
     const { prompt = "", attachments = [] } = req.body || {};
     if (!String(prompt).trim()) return res.status(400).json({ error: "Image ka description likho." });
 
@@ -282,6 +282,8 @@ app.post("/api/image", async (req, res) => {
         // Keep the existing Gemini path as a fallback if Cloudflare is temporarily unavailable.
       }
     }
+
+    if (!API_KEY()) return res.status(502).json({ error: "Cloudflare image service abhi image nahi bana paaya. Gemini backup key available nahi hai; thodi der baad dobara try karein." });
 
     textPrompt = await understandImagePrompt(rawPrompt, hasReferenceImage);
 
