@@ -601,12 +601,22 @@ function detectVoiceLanguage(text){
 }
 let lastVoiceLanguage=/^hi(?:-|$)/i.test(navigator.language||"")?"hi-IN":(/^en-IN$/i.test(navigator.language||"")?"en-IN":"en-US");
 function speak(text){
- if(!("speechSynthesis" in window))return;
- const language=detectVoiceLanguage(text);window.speechSynthesis.cancel();
- const u=new SpeechSynthesisUtterance(text);u.lang=language;u.rate=1;u.pitch=1;
- const voices=window.speechSynthesis.getVoices(),prefix=language.slice(0,2);
- u.voice=voices.find(v=>v.lang.toLowerCase()===language.toLowerCase())||voices.find(v=>v.lang.toLowerCase().startsWith(prefix))||null;
- window.speechSynthesis.speak(u);
+ const content=String(text||"").trim();
+ if(!content)return;
+ if(!("speechSynthesis" in window)||!("SpeechSynthesisUtterance" in window)){status.textContent="Is browser mein voice playback supported nahi hai. Chrome mein app kholein.";return;}
+ const synth=window.speechSynthesis,language=detectVoiceLanguage(content),prefix=language.slice(0,2);
+ synth.cancel();
+ const play=()=>{
+  const u=new SpeechSynthesisUtterance(content);u.lang=language;u.rate=1;u.pitch=1;
+  const voices=synth.getVoices()||[];
+  u.voice=voices.find(v=>v.lang&&v.lang.toLowerCase()===language.toLowerCase())||voices.find(v=>v.lang&&v.lang.toLowerCase().startsWith(prefix))||null;
+  u.onstart=()=>{status.textContent="🔊 Nihal AI bol raha hai…";};
+  u.onend=()=>{status.textContent="Voice reply complete";};
+  u.onerror=ev=>{status.textContent="Voice play nahi ho paayi ("+(ev.error||"error")+"). Phone ka media volume aur Chrome check karein.";};
+  synth.resume();synth.speak(u);
+ };
+ if(synth.getVoices().length)play();
+ else{let done=false;const ready=()=>{if(done)return;done=true;synth.removeEventListener("voiceschanged",ready);play();};synth.addEventListener("voiceschanged",ready);setTimeout(()=>{if(!done){done=true;synth.removeEventListener("voiceschanged",ready);play();}},700);}
 }
 voiceModeBtn.onclick=()=>{
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
