@@ -393,8 +393,8 @@ async function send(text){
  const generateImage=imageMode||autoImageIntent;
  const file=selectedFile;selectedFile=null;document.getElementById("file").value="";document.getElementById("fileName").style.display="none";
  const displayText=(text?text:"Please analyze this attachment.")+(file?"\n📎 "+file.name:"");
- const youtubeIntent=/https?:\\/\\/(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|shorts\\/|live\\/|embed\\/)[\\w-]{11}|youtu\\.be\\/[\\w-]{11})/i.test(text);
- const researchIntent=/\\b(research|deep research|investigate|sources|compare|latest information|find information)\\b/i.test(text);
+ const youtubeIntent=/https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)[\w-]{11}|youtu\.be\/[\w-]{11})/i.test(text);
+ const researchIntent=/\b(research|deep research|investigate|sources|compare|latest information|find information)\b/i.test(text);
  const operation=generateImage?"image":youtubeIntent?"youtube":(searchMode||researchIntent)?"research":file?"file":"chat";
  const operationStages={image:["Preparing your prompt","Generating image with AI","Refining image details","Finishing your image"],youtube:["Connecting to YouTube","Reading captions and video details","Analyzing transcript with AI","Preparing video insights"],research:["Searching the web","Collecting relevant sources","Checking and comparing information","Writing research summary"],file:["Opening your file","Reading and extracting content","Understanding file information","Preparing your answer"],chat:["Understanding your message","Thinking through the answer","Preparing a clear response"]};
  const operationTitles={image:"Creating your image",youtube:"Analyzing YouTube video",research:searchMode?"Searching the web":"Doing deep research",file:"Reading your file",chat:"Thinking"};
