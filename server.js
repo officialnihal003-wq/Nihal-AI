@@ -87,7 +87,7 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
   ].join(" ");
   try {
     const data = await geminiRequest("gemini-3.8-flash", {
-      contents: [{ role: "user", parts: [{ text: instruction + "\\n\\nUser's image request: " + String(userPrompt).slice(0, 5000) + (hasReferenceImage ? "\\nA reference image is attached; use it as visual guidance." : "") }] }],
+      contents: [{ role: "user", parts: [{ text: instruction + "\n\nUser's image request: " + String(userPrompt).slice(0, 5000) + (hasReferenceImage ? "\nA reference image is attached; use it as visual guidance." : "") }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 700 }
     });
     const refined = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
@@ -97,7 +97,7 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
     try {
       return await cloudflareChat([
         { role: "system", content: instruction + " Never ask the user any follow-up questions. Fill in missing creative details yourself and return one complete image-generation prompt only." },
-        { role: "user", content: "User's image request: " + String(userPrompt).slice(0, 5000) + (hasReferenceImage ? "\\nA reference image is attached; use it as visual guidance." : "") }
+        { role: "user", content: "User's image request: " + String(userPrompt).slice(0, 5000) + (hasReferenceImage ? "\nA reference image is attached; use it as visual guidance." : "") }
       ]);
     } catch (cloudflareError) {
       console.error("Cloudflare image prompt understanding failed:", cloudflareError.message || "unknown");
