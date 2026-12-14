@@ -427,7 +427,7 @@ async function send(text){
    else {const extracted=await extractDocument(file);promptText+="\n\nAttached file: "+file.name+"\nExtracted content:\n"+extracted.slice(0,30000);}
   }
   const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\/$/,"");
-  const videoUrlMatch=!generateImage && text.match(/https?:\\/\\/(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|shorts\\/|live\\/|embed\\/)[\\w-]{11}[^\\s]*|youtu\\.be\\/[\\w-]{11}[^\\s]*|instagram\\.com\\/(?:reel|reels|p|tv)\\/[^\\s]*)/i);
+  const videoUrlMatch=!generateImage && text.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)[\w-]{11}[^\s]*|youtu\.be\/[\w-]{11}[^\s]*|instagram\.com\/(?:reel|reels|p|tv)\/[^\s]*)/i);
   const videoRequest=Boolean(videoUrlMatch);
   if(videoRequest&&progressNode){progressNode.dataset.kind="youtube";progressNode.className="ai-progress op-youtube";const title=progressNode.querySelector(".progress-title"),sub=progressNode.querySelector(".progress-sub");if(title)title.firstChild.textContent="Understanding video";if(sub)sub.textContent="Accessing public video and audio";}
   const endpoint=generateImage?"/api/image":videoRequest?"/api/video":"/api/chat";
