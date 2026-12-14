@@ -92,6 +92,85 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 
+
+
+function getYouTubeVideoId(input) {
+  try {
+    const url = new URL(input);
+    if (!/(^|\.)youtube\.com$|(^|\.)youtu\.be$/i.test(url.hostname)) return null;
+    if (url.hostname.includes("youtu.be")) return url.pathname.split("/").filter(Boolean)[0] || null;
+    if (url.pathname === "/watch") return url.searchParams.get("v");
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (["shorts", "embed", "live"].includes(parts[0])) return parts[1] || null;
+    return null;
+  } catch { return null; }
+}
+function decodeYouTubeText(value) {
+  return String(value || "").replace(/<[^>]*>/g, " ")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/\s+/g, " ").trim();
+}
+async function getYouTubeTranscript(videoId) {
+  const watch = await fetch("https://www.youtube.com/watch?v=" + encodeURIComponent(videoId), {
+    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36", "Accept-Language": "en-US,en;q=0.9,hi;q=0.8" },
+    signal: AbortSignal.timeout(25000)
+  });
+  if (!watch.ok) throw new Error("YouTube video page access nahi ho paya. Video public hai ya nahi check karein.");
+  const html = await watch.text();
+  const titleMatch = html.match(/<meta\s+name="title"\s+content="([^"]*)"/i) || html.match(/<meta\s+property="og:title"\s+content="([^"]*)"/i);
+  const descMatch = html.match(/<meta\s+property="og:description"\s+content="([^"]*)"/i);
+  const captionsMatch = html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])\s*,\s*"audioTracks"/);
+  if (!captionsMatch) throw new Error("Is video ke captions/transcript available nahi hain, ya YouTube ne access block kiya hai.");
+  let tracks;
+  try { tracks = JSON.parse(captionsMatch[1]); } catch { throw new Error("YouTube transcript data read nahi ho paya."); }
+  if (!tracks.length) throw new Error("Is video mein captions available nahi hain.");
+  const track = tracks.find(x => x.languageCode === "en") || tracks.find(x => /^hi/.test(x.languageCode || "")) || tracks[0];
+  const captionUrl = new URL(track.baseUrl);
+  captionUrl.searchParams.set("fmt", "srv3");
+  const captionResponse = await fetch(captionUrl, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(25000) });
+  if (!captionResponse.ok) throw new Error("YouTube transcript download nahi ho paya.");
+  const xml = await captionResponse.text();
+  let lines = [...xml.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)].map(m => decodeYouTubeText(m[1])).filter(Boolean);
+  if (!lines.length) lines = [...xml.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map(m => decodeYouTubeText(m[1])).filter(Boolean);
+  if (!lines.length) throw new Error("Transcript empty hai ya captions supported format mein nahi mile.");
+  return { title: decodeYouTubeText(titleMatch?.[1] || ""), description: decodeYouTubeText(descMatch?.[1] || ""), language: track.languageCode || "unknown", transcript: lines.join("\n") };
+}
+
+app.post("/api/youtube", async (req, res) => {
+  try {
+    if (!API_KEY()) return res.status(503).json({ error: "Server par Gemini API key configure nahi hai." });
+    const url = String(req.body?.url || "").trim();
+    const videoId = getYouTubeVideoId(url);
+    if (!videoId || !/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: "Valid YouTube video link paste karein." });
+    const video = await getYouTubeTranscript(videoId);
+    const transcript = video.transcript.slice(0, 48000);
+    const wasTruncated = video.transcript.length > transcript.length;
+    const prompt = [
+      "You are a precise YouTube video research assistant. Analyze only the supplied video metadata and caption transcript. Do not invent details or claim to have watched visuals.",
+      "Write the answer in the same language as the transcript, or clear Hindi/Hinglish if the transcript is mixed.",
+      "Provide: (1) video overview, (2) detailed section-by-section explanation, (3) key points and facts, (4) names/tools/examples mentioned, (5) practical takeaways, (6) a clean structured script reconstructed from the transcript while preserving the speaker's meaning, (7) a short summary, and (8) any unclear/missing parts.",
+      "Clearly say that the script is reconstructed from available captions, not guaranteed to be a perfect word-for-word official transcript. Do not infer visuals from captions.",
+      "Video title: " + (video.title || "Not available"),
+      "Video description: " + (video.description || "Not available"),
+      "Caption language: " + video.language,
+      "Transcript truncated for processing: " + (wasTruncated ? "yes" : "no"),
+      "Transcript:\n" + transcript
+    ].join("\n\n");
+    const data = await geminiRequest("gemini-3.8-flash", {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.25, maxOutputTokens: 5000 }
+    });
+    const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+    if (!reply) throw new Error("Video analysis ka response nahi mila.");
+    res.json({ reply, title: video.title, transcript, language: video.language, truncated: wasTruncated, videoUrl: url });
+  } catch (error) {
+    console.error("YouTube analysis failed:", error.message || "unknown");
+    res.status(error.status || 502).json({ error: error.message || "YouTube video analyze nahi ho paya." });
+  }
+});
+
 app.post("/api/image", async (req, res) => {
   try {
     if (!API_KEY()) return res.status(503).json({ error: "Server par Gemini API key configure nahi hai." });
