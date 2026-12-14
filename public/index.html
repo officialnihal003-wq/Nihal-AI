@@ -342,6 +342,7 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
 #videoStatus.video-working:before{content:"";position:absolute;left:14px;top:13px;width:13px;height:13px;border:2px solid #ad89eb55;border-top-color:#078efa;border-radius:50%;animation:opSpin .8s linear infinite}
 @media(prefers-reduced-motion:reduce){.ai-progress,.ai-progress .spin,.ai-progress .progress-track i,body.voice-listening #voiceMode,#videoStatus.video-working:before{animation:none!important}}
 
+.context-copy,.context-action{display:inline-flex;align-items:center;gap:5px;margin:7px 7px 2px 0;border:1px solid #53647a;background:#202a39;color:#eaf3ff;border-radius:8px;padding:6px 10px;font-size:11px;font-weight:650;cursor:pointer}.messageBody h1 .context-copy,.messageBody h2 .context-copy,.messageBody h3 .context-copy,.messageBody h4 .context-copy{vertical-align:middle;margin:0 0 0 9px}.context-copy:active,.context-action:active{background:#39445a}
 /* Smart work modes and response actions */
 .skillBar{display:flex;gap:7px;overflow-x:auto;padding:0 2px 10px;scrollbar-width:thin}
 .skillBtn{flex:0 0 auto;border:1px solid #45474b;background:#202124;color:#dce7f7;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:650;cursor:pointer}
@@ -476,6 +477,28 @@ function exportReply(source,kind){
   }
  }catch(e){status.textContent=e.message||"Export nahi ho paya."}
 }
+function addPromptCopyActions(root){
+ const headings=Array.from(root.querySelectorAll("h1,h2,h3,h4,h5,h6"));
+ headings.forEach((heading)=>{
+  if(!/(?:image|video|thumbnail|logo|character|design)?\\s*prompt|prompt\\s*(?:for|:)/i.test(heading.textContent||""))return;
+  const parts=[];let node=heading.nextElementSibling;
+  while(node&&!/^H[1-6]$/.test(node.tagName)){parts.push(node);node=node.nextElementSibling}
+  const content=parts.map(x=>x.innerText||x.textContent||"").join("\\n").trim();
+  if(!content||heading.querySelector(".context-copy"))return;
+  const button=document.createElement("button");button.type="button";button.className="context-copy";button.textContent="Copy prompt";button.title="Copy only this prompt";
+  button.onclick=async()=>{try{await navigator.clipboard.writeText(content);button.textContent="Copied";setTimeout(()=>button.textContent="Copy prompt",1400)}catch{button.textContent="Copy unavailable"}};
+  heading.appendChild(button);
+ });
+ // Also recognize a bold/inline prompt label when no Markdown heading was used.
+ Array.from(root.querySelectorAll("p")).forEach(p=>{
+  if(p.querySelector(".context-copy"))return;
+  const first=(p.textContent||"").trim();
+  if(!/^(?:image prompt|video prompt|thumbnail prompt|logo prompt|prompt)\\s*:/i.test(first))return;
+  const button=document.createElement("button");button.type="button";button.className="context-copy";button.textContent="Copy prompt";button.title="Copy this prompt";
+  button.onclick=async()=>{try{await navigator.clipboard.writeText(p.innerText||p.textContent);button.textContent="Copied";setTimeout(()=>button.textContent="Copy prompt",1400)}catch{button.textContent="Copy unavailable"}};
+  p.appendChild(button);
+ });
+}
 function isSimpleGreetingReply(message,index){
  if(!message||message.role!=="assistant")return false;
  const previous=messages[index-1];
@@ -483,7 +506,7 @@ function isSimpleGreetingReply(message,index){
  const value=String(previous.text||"").trim().toLowerCase().replace(/[.!?,。！？]+$/g,"").trim();
  return /^(?:hi|hii+|hello|helloo+|hey|heyy+|good morning|good afternoon|good evening|good night|namaste|नमस्ते|हाय|हेलो|सलाम|assalamualaikum|salam|howdy|yo)$/i.test(value);
 }
-function render(){chat.innerHTML="";const safeMessages=Array.isArray(messages)?messages.filter(m=>m&&typeof m==="object"):[];welcome.style.display=safeMessages.length?"none":"block";safeMessages.forEach((m,index)=>{const d=document.createElement("div");d.className="msg "+String(m.role||"assistant");const t=document.createElement("div");t.className="messageBody";if(m.role==="assistant")renderMarkdown(t,typeof m.text==="string"?m.text:String(m.text||""));else t.textContent=typeof m.text==="string"?m.text:String(m.text||"");d.appendChild(t);if(typeof m.image==="string"&&m.image){const img=document.createElement("img");img.src="data:"+(m.mimeType||"image/png")+";base64,"+m.image;img.alt="Generated image";img.loading="lazy";img.decoding="async";img.title="Tap to view full image";img.style.cursor="zoom-in";img.onclick=()=>{const w=window.open();if(w){w.document.write("<title>Nihal AI Image</title><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><body style=\"margin:0;background:#090812;display:grid;place-items:center;min-height:100vh\"><img style=\"max-width:100%;max-height:100vh;object-fit:contain\" src=\""+img.src+"\"></body>");w.document.close()}};d.appendChild(img)}else if(m.imageNotSaved){const note=document.createElement("div");note.className="sub";note.textContent="Image is visible only in this session; chat text was saved.";d.appendChild(note)}if(m.notice){const note=document.createElement("div");note.className="sub";note.textContent=String(m.notice);d.appendChild(note)}if(Array.isArray(m.sources)&&m.sources.length){const box=document.createElement("div");box.className="sources";box.textContent="Sources";m.sources.forEach(s=>{if(!s||typeof s!=="object")return;const a=document.createElement("a");a.href=String(s.url||"#");a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(s.title||s.url||"Source");box.appendChild(a)});d.appendChild(box)}chat.appendChild(d)});chat.scrollTop=chat.scrollHeight}
+function render(){chat.innerHTML="";const safeMessages=Array.isArray(messages)?messages.filter(m=>m&&typeof m==="object"):[];welcome.style.display=safeMessages.length?"none":"block";safeMessages.forEach((m,index)=>{const d=document.createElement("div");d.className="msg "+String(m.role||"assistant");const t=document.createElement("div");t.className="messageBody";if(m.role==="assistant"){renderMarkdown(t,typeof m.text==="string"?m.text:String(m.text||""));addPromptCopyActions(t)}else t.textContent=typeof m.text==="string"?m.text:String(m.text||"");d.appendChild(t);if(typeof m.image==="string"&&m.image){const img=document.createElement("img");img.src="data:"+(m.mimeType||"image/png")+";base64,"+m.image;img.alt="Generated image";img.loading="lazy";img.decoding="async";img.title="Tap to view full image";img.style.cursor="zoom-in";img.onclick=()=>{const w=window.open();if(w){w.document.write("<title>Nihal AI Image</title><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><body style=\"margin:0;background:#090812;display:grid;place-items:center;min-height:100vh\"><img style=\"max-width:100%;max-height:100vh;object-fit:contain\" src=\""+img.src+"\"></body>");w.document.close()}};d.appendChild(img);const saveImage=document.createElement("button");saveImage.type="button";saveImage.className="context-action";saveImage.textContent="↓ Save image";saveImage.onclick=()=>{try{const raw=atob(m.image),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);downloadBlob(new Blob([bytes],{type:m.mimeType||"image/png"}),"nihal-ai-image."+(String(m.mimeType||"image/png").split("/")[1]||"png"));saveImage.textContent="Saved"}catch{saveImage.textContent="Save unavailable"}};d.appendChild(saveImage)}else if(m.imageNotSaved){const note=document.createElement("div");note.className="sub";note.textContent="Image is visible only in this session; chat text was saved.";d.appendChild(note)}if(m.notice){const note=document.createElement("div");note.className="sub";note.textContent=String(m.notice);d.appendChild(note)}if(Array.isArray(m.sources)&&m.sources.length){const box=document.createElement("div");box.className="sources";box.textContent="Sources";m.sources.forEach(s=>{if(!s||typeof s!=="object")return;const a=document.createElement("a");a.href=String(s.url||"#");a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(s.title||s.url||"Source");box.appendChild(a)});d.appendChild(box)}chat.appendChild(d)});chat.scrollTop=chat.scrollHeight}
 function save(){
  const snapshot=messages.slice(-100).map(m=>({...m}));
  activeSession=chatSessions.find(x=>x.id===activeChatId)||activeSession;activeSession.messages=snapshot;activeSession.updated=Date.now();
