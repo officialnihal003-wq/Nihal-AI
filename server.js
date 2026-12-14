@@ -235,53 +235,38 @@ async function getYouTubeTranscript(videoId) {
   return { title: decodeYouTubeText(titleMatch?.[1] || ""), description: decodeYouTubeText(descMatch?.[1] || ""), language: track.languageCode || "unknown", transcript: lines.join("\n") };
 }
 
-app.post("/api/youtube", async (req, res) => {
-  try {
-    const url = String(req.body?.url || "").trim();
-    const videoId = getYouTubeVideoId(url);
-    if (!videoId || !/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: "Valid YouTube video link paste karein." });
-    const video = await getYouTubeTranscript(videoId);
-    const transcript = video.transcript.slice(0, 48000);
-    const wasTruncated = video.transcript.length > transcript.length;
-    const prompt = [
-      "You are a precise YouTube video research assistant. Analyze only the supplied video metadata and caption transcript. Do not invent details or claim to have watched visuals.",
-      "Write the answer in the same language as the transcript, or clear Hindi/Hinglish if the transcript is mixed.",
-      "Provide: (1) video overview, (2) detailed section-by-section explanation, (3) key points and facts, (4) names/tools/examples mentioned, (5) practical takeaways, (6) a clean structured script reconstructed from the transcript while preserving the speaker's meaning, (7) a short summary, and (8) any unclear/missing parts.",
-      "Clearly say that the script is reconstructed from available captions, not guaranteed to be a perfect word-for-word official transcript. Do not infer visuals from captions.",
-      "Video title: " + (video.title || "Not available"),
-      "Video description: " + (video.description || "Not available"),
-      "Caption language: " + video.language,
-      "Transcript truncated for processing: " + (wasTruncated ? "yes" : "no"),
-      "Transcript:\n" + transcript
-    ].join("\n\n");
-    let reply;
-    if (API_KEY()) {
-      try {
-        const data = await geminiRequest("gemini-3.8-flash", {
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.25, maxOutputTokens: 5000 }
-        });
-        reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
-      } catch (geminiError) {
-        if (!isGeminiQuotaError(geminiError) || !CLOUDFLARE_ACCOUNT_ID() || !CLOUDFLARE_API_TOKEN()) throw geminiError;
-        console.warn("Gemini quota reached; switching YouTube analysis to Cloudflare Workers AI.");
-        reply = await cloudflareChat([
-          { role: "system", content: "You are a precise YouTube video research assistant. Analyze only supplied video metadata and caption transcript. Do not invent details or claim to have watched visuals. Reply in clear Hindi/Hinglish if transcript is mixed. Include overview, detailed explanation, key points, practical takeaways, reconstructed script, summary, and limitations." },
-          { role: "user", content: prompt }
-        ]);
-      }
-    } else {
-      reply = await cloudflareChat([
-        { role: "system", content: "You are a precise YouTube video research assistant. Analyze only supplied video metadata and caption transcript. Do not invent details or claim to have watched visuals. Reply in clear Hindi/Hinglish if transcript is mixed. Include overview, detailed explanation, key points, practical takeaways, reconstructed script, summary, and limitations." },
-        { role: "user", content: prompt }
-      ]);
-    }
-    if (!reply) throw new Error("Video analysis ka response nahi mila.");
-    res.json({ reply, title: video.title, transcript, language: video.language, truncated: wasTruncated, videoUrl: url, provider: "cloudflare-fallback" });
-  } catch (error) {
-    console.error("YouTube analysis failed:", error.message || "unknown");
-    res.status(error.status || 502).json({ error: error.message || "YouTube video analyze nahi ho paya." });
+function getInstagramUrl(input) {
+  try { const u=new URL(input); return /(^|\\.)instagram\\.com$/i.test(u.hostname)&&/^\\/(reel|reels|p|tv)\\//i.test(u.pathname)?u.origin+u.pathname:null; } catch { return null; }
+}
+async function getInstagramVideoInfo(url) {
+  const r=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36"},signal:AbortSignal.timeout(20000)});
+  if(!r.ok) throw new Error("Instagram public Reel access nahi ho paya.");
+  const html=await r.text(), tags=html.match(/<meta\\b[^>]*>/gi)||[];
+  const meta=(key)=>{for(const t of tags){const p=t.match(/(?:property|name)=["']([^"']+)["']/i)?.[1],c=t.match(/content=["']([^"']*)["']/i)?.[1];if(p?.toLowerCase()===key)return String(c||"").replace(/&amp;/g,"&").replace(/&quot;/g,'"');}return "";};
+  return {title:meta("og:title"),description:meta("og:description"),videoUrl:meta("og:video")||meta("og:video:secure_url")||meta("twitter:player:stream")};
+}
+async function directVideoGemini(uri,title,description,platform) {
+ const prompt="Analyze the actual video, its visible scenes and audible speech. Reply in clear Hindi/Hinglish. Give overview, chronological scene-by-scene explanation, spoken transcript or faithful reconstructed script when audible, key points, names/examples, summary and limitations. Never invent unseen visuals or unclear dialogue. Title: "+(title||"Not available")+"\nDescription: "+(description||"Not available")+"\nPlatform: "+platform;
+ const d=await geminiRequest("gemini-3.8-flash",{contents:[{role:"user",parts:[{file_data:{file_uri:uri,mime_type:"video/mp4"}},{text:prompt}]}],generationConfig:{temperature:0.2,maxOutputTokens:6000}});
+ const out=d.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("").trim();if(!out)throw Error("Gemini video response empty");return out;
+}
+app.post("/api/video",async(req,res)=>{
+ try{
+  const inputUrl=String(req.body?.url||"").trim(), id=getYouTubeVideoId(inputUrl), ig=getInstagramUrl(inputUrl);
+  if(!id&&!ig)return res.status(400).json({error:"Public YouTube video/Short ya Instagram Reel ka link paste karein."});
+  if(!API_KEY())return res.status(503).json({error:"Direct video understanding ke liye Gemini API key configured honi chahiye."});
+  let uri,title="",description="",platform;
+  if(id&&/^[\\w-]{11}$/.test(id)){platform="YouTube";uri="https://www.youtube.com/watch?v="+encodeURIComponent(id);}
+  else if(ig){platform="Instagram";const info=await getInstagramVideoInfo(ig);title=info.title;description=info.description;uri=info.videoUrl;
+   if(!uri||!/^https:\\/\\//i.test(uri))return res.status(422).json({error:"Instagram ne is public Reel ka direct video stream expose nahi kiya. Isliye actual audio/video transcript abhi access nahi ho saka; main fake script nahi banaunga."});
+   const host=new URL(uri).hostname;if(!/(^|\\.)cdninstagram\\.com$|(^|\\.)fbcdn\\.net$/i.test(host))return res.status(422).json({error:"Instagram video stream trusted public media host se nahi mila."});
+  }else return res.status(400).json({error:"Valid YouTube link paste karein."});
+  try{const reply=await directVideoGemini(uri,title,description,platform);return res.json({reply,title,videoUrl:inputUrl,provider:"gemini-video",platform});}
+  catch(e){
+   if(platform==="YouTube"){try{const v=await getYouTubeTranscript(id),transcript=v.transcript.slice(0,48000),p="Analyze only the supplied YouTube captions, not visuals. Reply in Hindi/Hinglish with overview, detailed explanation, key points and a reconstructed spoken script. Label it as caption-based, not an exact official transcript. Title: "+v.title+"\nDescription: "+v.description+"\nTranscript:\n"+transcript;const reply=await cloudflareChat([{role:"system",content:"Analyze only supplied captions. Do not invent visuals or dialogue."},{role:"user",content:p}]);return res.json({reply,title:v.title,transcript,videoUrl:inputUrl,provider:"caption-fallback",note:"Captions only; video visuals were not accessible."});}catch(f){console.warn("Caption fallback failed:",f.message);}}
+   throw e;
   }
+ }catch(e){console.error("Video analysis failed:",e.message);res.status(e.status||502).json({error:"Video access/analysis failed: "+(e.message||"unknown error")});}
 });
 
 app.post("/api/image", async (req, res) => {
