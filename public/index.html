@@ -582,7 +582,7 @@ async function send(text){
   const data=await r.json();if(!r.ok)throw new Error(data.error||"Request failed");
   messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[],notice:data.notice||data.note||"",imageNotSaved:false});save();status.textContent=generateImage?"Image ready · Nihal AI":(videoRequest?"Video analysis complete":(data.provider==="cloudflare-fallback"?"Ready · Backup AI":data.provider==="gemini"?"Ready · Gemini AI":(searchMode?"Research complete · Sources attached":"Ready · Nihal AI")));
   if(speakReplies&&!generateImage)speak(data.reply||"");
- }catch(e){messages.push({role:"assistant",text:"Sorry, "+e.message});save();status.textContent="Something went wrong";}
+ }catch(e){messages.push({role:"assistant",text:"Sorry, "+e.message});save();status.textContent="Something went wrong";if(voiceConversationActive){voiceWaitingForReply=false;setTimeout(startVoiceListening,700);}}
  finally{if(progressTimer)clearInterval(progressTimer);if(progressNode)progressNode.remove();document.body.classList.remove("ai-thinking");isSending=false;document.getElementById("send").disabled=false;input.focus()}
 }
 document.getElementById("form").addEventListener("submit",e=>{e.preventDefault();send()});
@@ -600,7 +600,7 @@ function detectVoiceLanguage(text){
  return hindiWords.test(value)?"hi-IN":"en-IN";
 }
 let lastVoiceLanguage=/^hi(?:-|$)/i.test(navigator.language||"")?"hi-IN":(/^en-IN$/i.test(navigator.language||"")?"en-IN":"en-US");
-let voiceConversationActive=false,voiceAudio=null;
+let voiceConversationActive=false,voiceAudio=null,voiceWaitingForReply=false,voiceRestartTimer=null;
 const aiVoiceSelect=document.getElementById("aiVoice");
 aiVoiceSelect.value=localStorage.getItem("nihal-ai-voice")||"Puck";
 aiVoiceSelect.onchange=()=>localStorage.setItem("nihal-ai-voice",aiVoiceSelect.value);
@@ -617,9 +617,9 @@ function startVoiceListening(){
  if(!voiceConversationActive||recognition||!SR)return;
  recognition=new SR();recognition.lang=lastVoiceLanguage;recognition.interimResults=false;recognition.maxAlternatives=1;
  recognition.onstart=()=>{voiceModeBtn.classList.add("active");document.body.classList.add("voice-listening");status.textContent="🎙️ Sun raha hoon… ab boliye.";};
- recognition.onresult=e=>{const spoken=e.results[0][0].transcript;lastVoiceLanguage=detectVoiceLanguage(spoken);input.value=spoken;status.textContent="Aapki baat samajh raha hoon…";send(spoken);};
- recognition.onerror=e=>{status.textContent=e.error==="no-speech"?"Awaaz nahi mili. Dobara boliye.":"Voice input: "+e.error;};
- recognition.onend=()=>{voiceModeBtn.classList.remove("active");document.body.classList.remove("voice-listening");recognition=null;};
+ recognition.onresult=e=>{const spoken=e.results[0][0].transcript;voiceWaitingForReply=true;lastVoiceLanguage=detectVoiceLanguage(spoken);input.value=spoken;status.textContent="Aapki baat samajh raha hoon…";send(spoken);};
+ recognition.onerror=e=>{status.textContent=e.error==="no-speech"?"Awaaz nahi mili. Phir se sun raha hoon…":(e.error==="not-allowed"?"Microphone permission allow karein.":"Voice input: "+e.error);};
+ recognition.onend=()=>{voiceModeBtn.classList.remove("active");document.body.classList.remove("voice-listening");recognition=null;if(voiceRestartTimer)clearTimeout(voiceRestartTimer);if(voiceConversationActive&&!voiceWaitingForReply&&!voiceAudio&&!(window.speechSynthesis&&window.speechSynthesis.speaking)){voiceRestartTimer=setTimeout(()=>{voiceRestartTimer=null;startVoiceListening();},700);}};
  try{recognition.start();}catch(e){recognition=null;status.textContent="Mic restart nahi ho paaya. Voice button dobara dabayein.";}
 }
 async function speak(text){
@@ -633,21 +633,21 @@ async function speak(text){
   const mime=String(data.mimeType||"").toLowerCase();
   const blob=(mime.includes("pcm")||mime.includes("l16")||mime.includes("linear16"))?pcmToWavBlob(data.audio,Number((mime.match(/rate=(\d+)/)||[])[1]||24000)):new Blob([Uint8Array.from(atob(data.audio),ch=>ch.charCodeAt(0))],{type:mime.split(";")[0]||"audio/wav"});
   const url=URL.createObjectURL(blob);voiceAudio=new Audio(url);voiceAudio.onplay=()=>{status.textContent="🔊 Nihal AI bol raha hai…";};
-  voiceAudio.onended=()=>{URL.revokeObjectURL(url);voiceAudio=null;status.textContent="Voice reply complete";if(voiceConversationActive)setTimeout(startVoiceListening,350);};
+  voiceAudio.onended=()=>{URL.revokeObjectURL(url);voiceAudio=null;voiceWaitingForReply=false;status.textContent="Voice reply complete";if(voiceConversationActive)setTimeout(startVoiceListening,350);};
   voiceAudio.onerror=()=>{URL.revokeObjectURL(url);voiceAudio=null;throw new Error("Audio playback failed");};
   await voiceAudio.play();
  }catch(error){
   console.warn("Natural TTS unavailable; using device voice:",error.message);
   if("speechSynthesis" in window&&"SpeechSynthesisUtterance" in window){
-   const u=new SpeechSynthesisUtterance(content);u.lang=detectVoiceLanguage(content);u.rate=1;u.onend=()=>{status.textContent="Voice reply complete";if(voiceConversationActive)setTimeout(startVoiceListening,350);};window.speechSynthesis.speak(u);
-  }else status.textContent="Voice playback supported nahi hai. Chrome mein kholein.";
+   const u=new SpeechSynthesisUtterance(content);u.lang=detectVoiceLanguage(content);u.rate=1;u.onend=()=>{voiceWaitingForReply=false;status.textContent="Voice reply complete";if(voiceConversationActive)setTimeout(startVoiceListening,350);};window.speechSynthesis.speak(u);
+  }else{voiceWaitingForReply=false;status.textContent="Voice playback supported nahi hai. Chrome mein kholein."; }
  }
 }
 voiceModeBtn.onclick=()=>{
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){status.textContent="Voice assistant ke liye Android Chrome try karein.";return;}
- if(voiceConversationActive){voiceConversationActive=false;if(recognition)recognition.stop();if(voiceAudio){voiceAudio.pause();voiceAudio=null;}if("speechSynthesis" in window)window.speechSynthesis.cancel();voiceModeBtn.classList.remove("active");document.body.classList.remove("voice-listening");status.textContent="Voice conversation band ho gayi.";return;}
- voiceConversationActive=true;speakReplies=true;speakModeBtn.classList.add("active");startVoiceListening();
+ if(voiceConversationActive){voiceConversationActive=false;voiceWaitingForReply=false;if(voiceRestartTimer)clearTimeout(voiceRestartTimer);if(recognition)recognition.stop();if(voiceAudio){voiceAudio.pause();voiceAudio=null;}if("speechSynthesis" in window)window.speechSynthesis.cancel();voiceModeBtn.classList.remove("active");document.body.classList.remove("voice-listening");status.textContent="Voice conversation band ho gayi.";return;}
+ voiceConversationActive=true;voiceWaitingForReply=false;speakReplies=true;speakModeBtn.classList.add("active");startVoiceListening();
 };
 document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.prompt)));
 document.getElementById("clear").onclick=()=>{messages=[];localStorage.removeItem("nihal-chat");render()};
