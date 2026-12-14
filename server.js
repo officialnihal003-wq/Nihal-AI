@@ -23,9 +23,9 @@ app.post("/api/chat", async (req, res) => {
     const currentParts = [{ text: String(prompt).slice(0, 12000) }];
     for (const file of attachments.slice(0, 3)) {
       if (!file || typeof file.data !== "string" || typeof file.mimeType !== "string") continue;
-      const allowed = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+      const allowed = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "audio/webm", "audio/mp4", "audio/wav", "audio/mpeg", "audio/ogg"];
       if (!allowed.includes(file.mimeType)) continue;
-      if (file.data.length > 8_500_000) return res.status(413).json({ error: "Image bahut badi hai. 6 MB se chhoti image upload karein." });
+      if (file.data.length > 8_500_000) return res.status(413).json({ error: "File bahut badi hai. 6 MB se chhoti file upload karein." });
       currentParts.push({ inlineData: { mimeType: file.mimeType, data: file.data } });
     }
     if (prompt || currentParts.length > 1) contents.push({ role: "user", parts: currentParts });
