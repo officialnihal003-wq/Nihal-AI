@@ -409,9 +409,9 @@ async function send(text){
  const generateImage=imageMode||autoImageIntent;
  const file=selectedFile;selectedFile=null;document.getElementById("file").value="";document.getElementById("fileName").style.display="none";
  const displayText=(text?text:"Please analyze this attachment.")+(file?"\n📎 "+file.name:"");
- const youtubeIntent=/https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)[\w-]{11}|youtu\.be\/[\w-]{11})/i.test(text);
+  const videoIntent=/https?:\/\/(?:www\.)?(?:(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)[\w-]{11}|youtu\.be\/[\w-]{11})|instagram\.com\/(?:reel|reels|p|tv)\/[^\s?]+)/i.test(text);
  const researchIntent=/\b(research|deep research|investigate|sources|compare|latest information|find information|latest|today|current|breaking news|news|recent|price today|search the web|look up)\b/i.test(text);
- const operation=generateImage?"image":youtubeIntent?"youtube":(searchMode||researchIntent)?"research":file?"file":"chat";
+ const operation=generateImage?"image":videoIntent?"youtube":(searchMode||researchIntent)?"research":file?"file":"chat";
  const operationStages={image:["Preparing your prompt","Generating image with AI","Refining image details","Finishing your image"],youtube:["Connecting to YouTube","Reading captions and video details","Analyzing transcript with AI","Preparing video insights"],research:["Searching the web","Collecting relevant sources","Checking and comparing information","Writing research summary"],file:["Opening your file","Reading and extracting content","Understanding file information","Preparing your answer"],chat:["Understanding your message","Thinking through the answer","Preparing a clear response"]};
  const operationTitles={image:"Creating your image",youtube:"Analyzing YouTube video",research:searchMode?"Searching the web":"Doing deep research",file:"Reading your file",chat:"Thinking"};
  messages.push({role:"user",text:displayText});input.value="";save();status.textContent=operationStages[operation][0]+"…";document.body.classList.add("ai-thinking");document.getElementById("send").disabled=true;
@@ -427,14 +427,14 @@ async function send(text){
    else {const extracted=await extractDocument(file);promptText+="\n\nAttached file: "+file.name+"\nExtracted content:\n"+extracted.slice(0,30000);}
   }
   const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\/$/,"");
-  const youtubeUrlMatch=!generateImage && text.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)[\w-]{11}[^\s]*|youtu\.be\/[\w-]{11}[^\s]*)/i);
-  const youtubeRequest=Boolean(youtubeUrlMatch);
-  if(youtubeRequest && progressNode){progressNode.dataset.kind="youtube";progressNode.className="ai-progress op-youtube";const title=progressNode.querySelector(".progress-title"),sub=progressNode.querySelector(".progress-sub");if(title)title.firstChild.textContent="Analyzing YouTube video";if(sub)sub.textContent="Getting video captions and details";}
-  const endpoint=generateImage?"/api/image":youtubeRequest?"/api/youtube":"/api/chat";
-  const payload=generateImage?{prompt:promptText,attachments}:youtubeRequest?{url:youtubeUrlMatch[0]}:{messages:messages.slice(0,-1),prompt:promptText,attachments,search:(searchMode||researchIntent),studyMode};
+  const videoUrlMatch=!generateImage && text.match(/https?:\\/\\/(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|shorts\\/|live\\/|embed\\/)[\\w-]{11}[^\\s]*|youtu\\.be\\/[\\w-]{11}[^\\s]*|instagram\\.com\\/(?:reel|reels|p|tv)\\/[^\\s]*)/i);
+  const videoRequest=Boolean(videoUrlMatch);
+  if(videoRequest&&progressNode){progressNode.dataset.kind="youtube";progressNode.className="ai-progress op-youtube";const title=progressNode.querySelector(".progress-title"),sub=progressNode.querySelector(".progress-sub");if(title)title.firstChild.textContent="Understanding video";if(sub)sub.textContent="Accessing public video and audio";}
+  const endpoint=generateImage?"/api/image":videoRequest?"/api/video":"/api/chat";
+  const payload=generateImage?{prompt:promptText,attachments}:videoRequest?{url:videoUrlMatch[0]}:{messages:messages.slice(0,-1),prompt:promptText,attachments,search:(searchMode||researchIntent),studyMode};
   const r=await fetch(apiBase+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   const data=await r.json();if(!r.ok)throw new Error(data.error||"Request failed");
-  messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[]});save();status.textContent=generateImage?"Image ready · Nihal AI":(youtubeRequest?"YouTube analysis complete · Transcript included":(searchMode?"Research complete · Sources attached":"Ready · Gemini AI"));
+  messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[]});save();status.textContent=generateImage?"Image ready · Nihal AI":(videoRequest?"Video analysis complete":(searchMode?"Research complete · Sources attached":"Ready · Gemini AI"));
   if(speakReplies&&!generateImage)speak(data.reply||"");
  }catch(e){messages.push({role:"assistant",text:"Sorry, "+e.message});save();status.textContent="Something went wrong";}
  finally{if(progressTimer)clearInterval(progressTimer);if(progressNode)progressNode.remove();document.body.classList.remove("ai-thinking");document.getElementById("send").disabled=false;input.focus()}
