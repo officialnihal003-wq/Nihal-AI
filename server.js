@@ -73,6 +73,9 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
     "Treat quoted phrases and phrases introduced as 'text', 'name', 'likhna', or 'naam' as exact text that must appear visibly in the image.",
     "Describe a clear composition and hierarchy: main subject, supporting elements, placement, background, lighting, and visual style.",
     "Create a premium, professionally art-directed result with a strong focal point, deliberate visual hierarchy, polished composition, rich but controlled colour grading, crisp detail, realistic materials and lighting, and refined depth.",
+    "Prioritize high visual fidelity: coherent anatomy and geometry, clean edges, natural hands and faces, consistent perspective, detailed textures, balanced exposure, sharp focal subject, and professional finishing.",
+    "When exact wording is requested, reproduce it character-for-character, in one clearly readable typographic treatment. Do not invent extra text. If the image model may struggle with long wording, keep the text short and prominent rather than scattering tiny labels.",
+    "Use the full canvas intentionally with safe margins; keep logos and important text away from crop edges. Avoid blur, pixelation, clutter, distorted letters, duplicate subjects, malformed objects, and accidental watermarks.",
     "Choose the best professional visual treatment for the user's actual purpose (for example gaming thumbnail, channel logo, poster, portrait, product image, or wallpaper); do not force every request into the same generic style.",
     "For gaming thumbnails and creator branding, use bold readable typography, dramatic cinematic lighting, layered depth, sharp subject separation, high contrast, tasteful glow and particles only when they support the brief.",
     "Make the image look finished and production-quality, not like a rough collage, random collection of clip-art, plain text graphic, or low-detail AI draft.",
@@ -346,6 +349,36 @@ app.post("/api/video", async (req, res) => {
   }
 });
 
+async function generateCloudflareImage(textPrompt, files, width, height) {
+  const form = new FormData();
+  form.append("prompt", textPrompt);
+  form.append("width", String(width));
+  form.append("height", String(height));
+  form.append("guidance", "4");
+  for (let i = 0; i < files.length; i++) {
+    const source = Buffer.from(files[i].data, "base64");
+    const resized = await sharp(source).rotate()
+      .resize(768, 768, { fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 92 }).toBuffer();
+    form.append("input_image_" + i, new Blob([resized], { type: "image/jpeg" }), "reference-" + i + ".jpg");
+  }
+  const endpoint = "https://api.cloudflare.com/client/v4/accounts/" +
+    encodeURIComponent(CLOUDFLARE_ACCOUNT_ID()) +
+    "/ai/run/@cf/black-forest-labs/flux-2-klein-9b";
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + CLOUDFLARE_API_TOKEN() },
+    body: form, signal: AbortSignal.timeout(240000)
+  });
+  const data = await response.json();
+  if (!response.ok || data.success === false || !data.result?.image) {
+    const error = new Error(data.errors?.map(item => item.message).join("; ") || "Cloudflare FLUX image generation failed.");
+    error.status = response.status;
+    throw error;
+  }
+  return data.result.image;
+}
+
 app.post("/api/image", async (req, res) => {
   try {
     if (!API_KEY() && !(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())) {
@@ -371,68 +404,14 @@ app.post("/api/image", async (req, res) => {
       width = 768; height = 1280;
     }
 
-    if (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
+    // Prefer Gemini image models for detailed composition and text fidelity.
+    // Use Cloudflare FLUX as a genuine fallback when Gemini is not configured.
+    if (!API_KEY() && CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
       try {
-        const form = new FormData();
-        form.append("prompt", textPrompt);
-        form.append("width", String(width));
-        form.append("height", String(height));
-        form.append("guidance", "4");
-        for (let i = 0; i < files.length; i++) {
-          const source = Buffer.from(files[i].data, "base64");
-          const resized = await sharp(source).rotate()
-            .resize(512, 512, { fit: "inside", withoutEnlargement: true })
-            .jpeg({ quality: 88 }).toBuffer();
-          form.append("input_image_" + i, new Blob([resized], { type: "image/jpeg" }), "reference-" + i + ".jpg");
-        }
-
-        const cfResponse = await fetch(
-          "https://api.cloudflare.com/client/v4/accounts/" +
-            encodeURIComponent(CLOUDFLARE_ACCOUNT_ID()) +
-            "/ai/run/@cf/black-forest-labs/flux-2-klein-9b",
-          {
-            method: "POST",
-            headers: { "Authorization": "Bearer " + CLOUDFLARE_API_TOKEN() },
-            body: form,
-            signal: AbortSignal.timeout(240000)
-          }
-        );
-        const cfData = await cfResponse.json();
-        if (!cfResponse.ok || cfData.success === false) {
-          const cfError = new Error(cfData.errors?.map(item => item.message).join("; ") ||
-            cfData.error || "Cloudflare FLUX.2 image generation failed.");
-          cfError.status = cfResponse.status;
-          throw cfError;
-        }
-        const imageData = cfData.result?.image;
-        if (!imageData) throw new Error("Cloudflare FLUX.2 ne image return nahi ki.");
-        return res.json({ reply: "Image ready hai!", image: imageData, mimeType: "image/png", provider: "flux-2-klein-9b" });
-      } catch (cfError) {
-        console.error("Cloudflare FLUX.2 image generation failed:", JSON.stringify({
-          status: cfError.status || null, error: cfError.message || "unknown"
-        }));
-        if (!files.length) {
-          try {
-            const quickResponse = await fetch(
-              "https://api.cloudflare.com/client/v4/accounts/" +
-                encodeURIComponent(CLOUDFLARE_ACCOUNT_ID()) +
-                "/ai/run/@cf/black-forest-labs/flux-1-schnell",
-              {
-                method: "POST",
-                headers: { "Authorization": "Bearer " + CLOUDFLARE_API_TOKEN(), "Content-Type": "application/json" },
-                body: JSON.stringify({ prompt: textPrompt }),
-                signal: AbortSignal.timeout(180000)
-              }
-            );
-            const quickData = await quickResponse.json();
-            if (!quickResponse.ok || quickData.success === false || !quickData.result?.image) {
-              throw new Error(quickData.errors?.map(item => item.message).join("; ") || "FLUX.1 Schnell backup failed.");
-            }
-            return res.json({ reply: "Image ready hai!", image: quickData.result.image, mimeType: "image/png", provider: "flux-1-schnell-backup" });
-          } catch (quickError) {
-            console.error("Cloudflare Schnell backup failed:", quickError.message || "unknown");
-          }
-        }
+        const image = await generateCloudflareImage(textPrompt, files, width, height);
+        return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "flux-2-klein-fallback" });
+      } catch (error) {
+        console.error("Cloudflare image fallback failed:", error.message || "unknown");
       }
     }
 
@@ -482,10 +461,18 @@ app.post("/api/image", async (req, res) => {
       if (imagePart?.inlineData?.data) return res.json({ reply: "Image ready hai!", image: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png", provider: "gemini-image-backup" });
       throw new Error("Backup model ne image return nahi ki.");
     } catch (backupError) {
-      console.error("Image generation failed:", JSON.stringify({
+      console.error("Gemini image models failed:", JSON.stringify({
         primaryStatus: lastError?.status || null, primaryError: lastError?.message || "unknown",
         backupStatus: backupError.status || null, backupError: backupError.message || "unknown"
       }));
+      if (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
+        try {
+          const image = await generateCloudflareImage(textPrompt, files, width, height);
+          return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "flux-2-klein-fallback" });
+        } catch (cloudflareError) {
+          console.error("Cloudflare image fallback failed:", cloudflareError.message || "unknown");
+        }
+      }
       const status = backupError.status || lastError?.status || 502;
       const combinedError = String(lastError?.message || "") + " " + String(backupError.message || "");
       const isQuotaZero = /quota|limit:\s*0|free.?tier/i.test(combinedError);
