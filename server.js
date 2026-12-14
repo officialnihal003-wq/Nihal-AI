@@ -11,6 +11,39 @@ const API_KEY = () => process.env.GEMINI_API_KEY;
 const CLOUDFLARE_ACCOUNT_ID = () => process.env.CLOUDFLARE_ACCOUNT_ID;
 const CLOUDFLARE_API_TOKEN = () => process.env.CLOUDFLARE_API_TOKEN;
 
+const CLOUDFLARE_CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+function isGeminiQuotaError(error) {
+  return error?.status === 429 || /quota|resource_exhausted|rate.?limit|daily limit/i.test(error?.message || "");
+}
+
+async function cloudflareChat(messages) {
+  if (!CLOUDFLARE_ACCOUNT_ID() || !CLOUDFLARE_API_TOKEN()) {
+    throw new Error("Cloudflare AI fallback configure nahi hai.");
+  }
+  const endpoint = "https://api.cloudflare.com/client/v4/accounts/" +
+    encodeURIComponent(CLOUDFLARE_ACCOUNT_ID()) + "/ai/run/" + CLOUDFLARE_CHAT_MODEL;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + CLOUDFLARE_API_TOKEN(),
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ messages }),
+    signal: AbortSignal.timeout(120000)
+  });
+  const data = await response.json();
+  if (!response.ok || data.success === false) {
+    const error = new Error(data.errors?.map(item => item.message).join("; ") || data.result?.error || "Cloudflare AI fallback request failed.");
+    error.status = response.status || 502;
+    throw error;
+  }
+  const answer = data.result?.response || data.result?.choices?.[0]?.message?.content ||
+    data.result?.output || "";
+  if (!String(answer).trim()) throw new Error("Cloudflare AI ne khaali response diya.");
+  return String(answer).trim();
+}
+
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, configured: Boolean(API_KEY()), imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image" });
 });
@@ -81,12 +114,27 @@ app.post("/api/chat", async (req, res) => {
     if (!contents.length) return res.status(400).json({ error: "Message khaali hai." });
     const body = { contents, generationConfig: { temperature: 0.7, maxOutputTokens: 2048 } };
     if (search) body.tools = [{ googleSearch: {} }];
-    const data = await geminiRequest("gemini-3.8-flash", body);
+    let data;
+    try {
+      data = await geminiRequest("gemini-3.8-flash", body);
+    } catch (geminiError) {
+      if (!isGeminiQuotaError(geminiError) || attachments.length) throw geminiError;
+      console.warn("Gemini quota reached; switching chat to Cloudflare Workers AI.");
+      const fallbackMessages = [
+        { role: "system", content: "You are Nihal AI, a helpful multilingual assistant. Reply naturally in the user's language, including Hindi/Hinglish when appropriate. Be accurate, clear, and honest. If the user asks for live/current information and web search is unavailable, clearly say you cannot verify live information right now." },
+        ...contents.map(item => ({
+          role: item.role === "model" ? "assistant" : "user",
+          content: item.parts.map(part => part.text || "").join("\\n")
+        }))
+      ];
+      const fallbackReply = await cloudflareChat(fallbackMessages);
+      return res.json({ reply: fallbackReply, sources: [], searchQueries: [], provider: "cloudflare-fallback", notice: "Gemini free quota reached; answered using backup AI." });
+    }
     const candidate = data.candidates?.[0];
     const answer = candidate?.content?.parts?.map(p => p.text || "").join("") || "Koi response nahi mila.";
     const grounding = candidate?.groundingMetadata;
     const sources = (grounding?.groundingChunks || []).map(x => x.web).filter(x => x?.uri).map(x => ({ title: x.title || x.uri, url: x.uri })).slice(0, 8);
-    res.json({ reply: answer, sources, searchQueries: grounding?.webSearchQueries || [] });
+    res.json({ reply: answer, sources, searchQueries: grounding?.webSearchQueries || [], provider: "gemini" });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message || "Server error." });
   }
@@ -158,13 +206,23 @@ app.post("/api/youtube", async (req, res) => {
       "Transcript truncated for processing: " + (wasTruncated ? "yes" : "no"),
       "Transcript:\n" + transcript
     ].join("\n\n");
-    const data = await geminiRequest("gemini-3.8-flash", {
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.25, maxOutputTokens: 5000 }
-    });
-    const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+    let reply;
+    try {
+      const data = await geminiRequest("gemini-3.8-flash", {
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.25, maxOutputTokens: 5000 }
+      });
+      reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+    } catch (geminiError) {
+      if (!isGeminiQuotaError(geminiError)) throw geminiError;
+      console.warn("Gemini quota reached; switching YouTube analysis to Cloudflare Workers AI.");
+      reply = await cloudflareChat([
+        { role: "system", content: "You are a precise YouTube video research assistant. Analyze only supplied video metadata and caption transcript. Do not invent details or claim to have watched visuals. Reply in clear Hindi/Hinglish if transcript is mixed. Include overview, detailed explanation, key points, practical takeaways, reconstructed script, summary, and limitations." },
+        { role: "user", content: prompt }
+      ]);
+    }
     if (!reply) throw new Error("Video analysis ka response nahi mila.");
-    res.json({ reply, title: video.title, transcript, language: video.language, truncated: wasTruncated, videoUrl: url });
+    res.json({ reply, title: video.title, transcript, language: video.language, truncated: wasTruncated, videoUrl: url, provider: "cloudflare-fallback" });
   } catch (error) {
     console.error("YouTube analysis failed:", error.message || "unknown");
     res.status(error.status || 502).json({ error: error.message || "YouTube video analyze nahi ho paya." });
