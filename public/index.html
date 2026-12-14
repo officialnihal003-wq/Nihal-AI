@@ -246,6 +246,47 @@ body.ai-thinking .orb,body.ai-thinking .logo{
  .app::before,.logo,.orb,.grad{animation:none!important}
 }
 
+
+/* Nihal AI: 10 premium colour moods, gently transitioning every ~6 seconds */
+@property --mood-one{syntax:"<color>";inherits:true;initial-value:#078efa}
+@property --mood-two{syntax:"<color>";inherits:true;initial-value:#ad89eb}
+@property --mood-glow{syntax:"<color>";inherits:true;initial-value:#4796e3}
+@property --mood-soft{syntax:"<color>";inherits:true;initial-value:#c8a9fa}
+.app{
+ --mood-one:#078efa;--mood-two:#ad89eb;--mood-glow:#4796e3;--mood-soft:#c8a9fa;
+ animation:nihalMoodCycle 60s linear infinite;
+}
+@keyframes nihalMoodCycle{
+ 0%,100%{--mood-one:#078efa;--mood-two:#ad89eb;--mood-glow:#4796e3;--mood-soft:#c8a9fa}
+ 10%{--mood-one:#8b5cf6;--mood-two:#ec4899;--mood-glow:#a78bfa;--mood-soft:#f9a8d4}
+ 20%{--mood-one:#059669;--mood-two:#2dd4bf;--mood-glow:#34d399;--mood-soft:#a7f3d0}
+ 30%{--mood-one:#ea580c;--mood-two:#fbbf24;--mood-glow:#fb923c;--mood-soft:#fde68a}
+ 40%{--mood-one:#e11d48;--mood-two:#fb7185;--mood-glow:#f472b6;--mood-soft:#fecdd3}
+ 50%{--mood-one:#0891b2;--mood-two:#14b8a6;--mood-glow:#22d3ee;--mood-soft:#99f6e4}
+ 60%{--mood-one:#4f46e5;--mood-two:#818cf8;--mood-glow:#6366f1;--mood-soft:#c7d2fe}
+ 70%{--mood-one:#65a30d;--mood-two:#a3e635;--mood-glow:#84cc16;--mood-soft:#d9f99d}
+ 80%{--mood-one:#c2410c;--mood-two:#f97316;--mood-glow:#fb7185;--mood-soft:#fed7aa}
+ 90%{--mood-one:#0e7490;--mood-two:#a78bfa;--mood-glow:#38bdf8;--mood-soft:#ddd6fe}
+}
+.app::after{
+ content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+ background:radial-gradient(ellipse at 12% 4%,color-mix(in srgb,var(--mood-one) 17%,transparent),transparent 43%),
+ radial-gradient(ellipse at 88% 12%,color-mix(in srgb,var(--mood-two) 17%,transparent),transparent 42%);
+ transition:background 1s ease;
+}
+.logo,.orb{
+ background:linear-gradient(130deg,var(--mood-one),var(--mood-glow),var(--mood-two),var(--mood-soft));
+ box-shadow:0 0 30px color-mix(in srgb,var(--mood-one) 35%,transparent),0 0 38px color-mix(in srgb,var(--mood-two) 24%,transparent);
+}
+.grad{background-image:linear-gradient(100deg,var(--mood-soft),var(--mood-one),var(--mood-two),var(--mood-glow));}
+.user{background:linear-gradient(120deg,color-mix(in srgb,var(--mood-one) 62%,#202124),color-mix(in srgb,var(--mood-two) 58%,#202124),color-mix(in srgb,var(--mood-glow) 55%,#202124));}
+.action{background:linear-gradient(120deg,var(--mood-one),var(--mood-glow),var(--mood-two));box-shadow:0 0 18px color-mix(in srgb,var(--mood-one) 26%,transparent);}
+.modeBtn.active{background:linear-gradient(110deg,color-mix(in srgb,var(--mood-one) 42%,#202124),color-mix(in srgb,var(--mood-two) 42%,#202124));border-color:var(--mood-soft);}
+.suggestions button:hover,.modeBtn:hover{border-color:var(--mood-glow);}
+.sources a,.tools button{color:var(--mood-soft);}
+body.ai-thinking form{border-color:var(--mood-two);box-shadow:0 0 0 1px color-mix(in srgb,var(--mood-one) 35%,transparent),0 0 22px color-mix(in srgb,var(--mood-two) 24%,transparent);}
+@media(prefers-reduced-motion:reduce){.app{animation:none}.app::after{transition:none}}
+
 </style></head>
 <body><div class="app">
 <header><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
