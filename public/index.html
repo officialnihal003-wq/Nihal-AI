@@ -39,6 +39,40 @@ body{background:radial-gradient(ellipse at 50% -15%,#075985 0,transparent 48%),l
 form{background:#092338;border-color:#1679a4}.assistant{background:#0b2438;border-color:#14506d}.suggestions button,.modeBtn{background:#0b2b42;border-color:#175674;color:#dff7ff}.modeBtn.active{border-color:#67e8f9;background:#075985;color:white}
 .plusMenu{background:#0b263b;border-color:#176084}.plusMenu button{color:#e5f8ff}.plusMenu small{color:#a7d8ee}
 @media(prefers-reduced-motion:reduce){body,.logo,.orb,.grad,.user,.action{animation:none}}
+
+/* Full-spectrum animated colour system */
+:root{--panel:#111326;--line:#43345f;--text:#fffaff;--muted:#c7bddc}
+body{
+ background:
+ radial-gradient(ellipse at 12% 12%,#6d28d955,transparent 36%),
+ radial-gradient(ellipse at 88% 18%,#0891b255,transparent 34%),
+ radial-gradient(ellipse at 50% 95%,#db277755,transparent 42%),
+ linear-gradient(125deg,#100b28,#071d32,#21103a,#092a32,#2a102d);
+ background-size:180% 180%;animation:fullSpectrum 22s ease-in-out infinite;color:var(--text)
+}
+@keyframes fullSpectrum{0%{background-position:0% 50%;filter:hue-rotate(0deg)}50%{background-position:100% 50%;filter:hue-rotate(90deg)}100%{background-position:0% 50%;filter:hue-rotate(360deg)}}
+.logo,.orb,.user,.action{
+ background:linear-gradient(115deg,#ff3d8d,#ff8a00,#facc15,#22c55e,#06b6d4,#3b82f6,#8b5cf6,#d946ef,#ff3d8d);
+ background-size:350% 350%;animation:fullSpectrum 12s linear infinite;color:#fff;
+ box-shadow:0 0 28px #a855f766
+}
+.grad{
+ background-image:linear-gradient(90deg,#ff8aab,#ffb454,#fff176,#65e69a,#67e8f9,#93c5fd,#c4a5ff,#f0abfc,#ff8aab);
+ background-size:300% auto;animation:rainbowText 8s linear infinite;color:transparent;background-clip:text
+}
+@keyframes rainbowText{to{background-position:300% center}}
+header{border-image:linear-gradient(90deg,#f43f5e,#f59e0b,#84cc16,#06b6d4,#6366f1,#d946ef) 1}
+.pill{border-color:#b78cff;color:#f4eaff;background:linear-gradient(100deg,#ec489922,#f59e0b22,#22c55e22,#06b6d422,#8b5cf622)}
+form{background:#10152b;border:1px solid transparent;background:linear-gradient(#10152b,#10152b) padding-box,linear-gradient(100deg,#f43f5e,#f59e0b,#84cc16,#06b6d4,#6366f1,#d946ef) border-box}
+.assistant{background:linear-gradient(#111326,#111326) padding-box,linear-gradient(135deg,#ec4899,#f59e0b,#22c55e,#06b6d4,#8b5cf6) border-box;border:1px solid transparent}
+.suggestions button,.modeBtn{background:linear-gradient(135deg,#17142b,#10283a);border:1px solid #65518b;color:#f4edff;transition:transform .2s,border-color .2s,box-shadow .2s}
+.suggestions button:hover,.modeBtn:hover{transform:translateY(-2px);border-color:#e879f9;box-shadow:0 5px 22px #a855f744}
+.modeBtn.active{background:linear-gradient(100deg,#e11d48,#ea580c,#ca8a04,#16a34a,#0891b2,#4f46e5,#9333ea);border-color:transparent;color:#fff}
+.plusMenu{background:#12152b;border:1px solid #7652a6;box-shadow:0 14px 40px #000b,0 0 24px #9333ea33}
+.plusMenu button:active{background:linear-gradient(90deg,#ec489944,#f59e0b44,#22c55e44,#06b6d444,#8b5cf644)}
+.sources a,.tools button{color:#d9b8ff}
+.action{border:0}
+@media(prefers-reduced-motion:reduce){body,.logo,.orb,.grad,.user,.action{animation:none}}
 </style></head>
 <body><div class="app">
 <header><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
