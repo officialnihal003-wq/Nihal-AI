@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090714"><title>Nihal AI Premium</title>
+<style>
+:root{color-scheme:dark;--bg:#090714;--panel:#121025;--line:#282344;--purple:#8b5cf6;--text:#f7f4ff;--muted:#a49bbd}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#30205d 0,transparent 45%),var(--bg);color:var(--text);font:15px Inter,system-ui,Arial;min-height:100vh}
+.app{max-width:920px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;padding:18px}
+header{display:flex;align-items:center;justify-content:space-between;padding:8px 2px 18px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:11px;font-size:20px;font-weight:800;letter-spacing:.2px}.logo{width:40px;height:40px;border-radius:14px;background:linear-gradient(135deg,#a78bfa,#6d28d9);display:grid;place-items:center;font-size:21px;box-shadow:0 0 26px #8b5cf655}
+.pill{font-size:11px;color:#d8c9ff;border:1px solid #6d4db2;border-radius:20px;padding:6px 10px}
+main{flex:1;display:flex;flex-direction:column;min-height:0}.welcome{text-align:center;margin:auto 0;padding:44px 10px}.orb{width:76px;height:76px;margin:0 auto 20px;border-radius:28px;background:linear-gradient(145deg,#a78bfa,#5b21b6);display:grid;place-items:center;font-size:36px;box-shadow:0 0 65px #7c3aed55}
+h1{font-size:clamp(28px,6vw,42px);margin:0 0 10px}.grad{background:linear-gradient(90deg,#c4b5fd,#8b5cf6,#e9d5ff);color:transparent;background-clip:text}.sub{color:var(--muted);line-height:1.6}
+.suggestions{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;margin:24px auto;max-width:650px}.suggestions button{background:#17132a;border:1px solid var(--line);color:#dcd4f4;border-radius:14px;padding:11px 14px;cursor:pointer}
+#chat{display:flex;flex-direction:column;gap:15px;padding:24px 0;overflow:auto}.msg{max-width:86%;padding:14px 16px;border-radius:18px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.user{align-self:flex-end;background:linear-gradient(135deg,#7041cb,#5930a8)}.assistant{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}
+.composer{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 18%);padding:18px 0 max(12px,env(safe-area-inset-bottom))}
+form{display:flex;gap:8px;background:#151128;border:1px solid #45356c;border-radius:20px;padding:8px;box-shadow:0 12px 50px #0008}
+textarea{resize:none;flex:1;background:transparent;border:0;outline:0;color:white;font:inherit;padding:10px;max-height:140px;min-height:44px}
+.action{border:0;border-radius:14px;background:#7545d1;color:white;padding:0 17px;font-size:18px;cursor:pointer}.tools{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;padding:10px 5px}.tools button{background:none;border:0;color:#bca7f4;cursor:pointer}
+footer{text-align:center;color:#716987;font-size:11px;padding:8px}
+@media(max-width:600px){.app{padding:12px}.welcome{padding:28px 5px}.msg{max-width:94%}.suggestions button{font-size:12px}}
+</style></head>
+<body><div class="app">
+<header><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
+<main><section id="welcome" class="welcome"><div class="orb">✦</div><h1>Meet <span class="grad">Nihal AI</span></h1><p class="sub">Your intelligent assistant. Ask anything, create ideas,<br>and explore what’s possible.</p>
+<div class="suggestions"><button data-prompt="Explain artificial intelligence in simple words">Explain AI simply</button><button data-prompt="Give me 5 creative business ideas">Creative ideas</button><button data-prompt="Help me write a professional email">Write an email</button><button data-prompt="Teach me something interesting">Surprise me</button></div></section><section id="chat" aria-live="polite"></section></main>
+<div class="composer"><form id="form"><textarea id="prompt" placeholder="Message Nihal AI..." rows="1" required></textarea><button class="action" id="send" aria-label="Send">➤</button></form><div class="tools"><span id="status">AI assistant · Powered by Gemini</span><span><button type="button" id="voice">🎙 Voice</button> · <button type="button" id="clear">Clear chat</button></span></div></div>
+<footer>Nihal AI can make mistakes. Verify important information.</footer></div>
+<script>
+const chat=document.getElementById("chat"),welcome=document.getElementById("welcome"),input=document.getElementById("prompt"),status=document.getElementById("status");
+let messages=[];try{messages=JSON.parse(localStorage.getItem("nihal-chat")||"[]")}catch{}
+function render(){chat.innerHTML="";welcome.style.display=messages.length?"none":"block";messages.forEach(m=>{const d=document.createElement("div");d.className="msg "+m.role;d.textContent=m.text;chat.appendChild(d)});chat.scrollTop=chat.scrollHeight}
+function save(){localStorage.setItem("nihal-chat",JSON.stringify(messages.slice(-60)));render()}
+async function send(text){text=(text||input.value).trim();if(!text)return;messages.push({role:"user",text});input.value="";save();status.textContent="Nihal AI is thinking…";document.getElementById("send").disabled=true;
+try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:messages.slice(0,-1),prompt:text})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Request failed");messages.push({role:"assistant",text:data.reply});save();status.textContent="AI assistant · Powered by Gemini"}
+catch(e){messages.push({role:"assistant",text:"Sorry, "+e.message+"\n\nServer setup check karein: GEMINI_API_KEY environment variable add honi chahiye."});save();status.textContent="Connection issue"}
+finally{document.getElementById("send").disabled=false;input.focus()}}
+document.getElementById("form").addEventListener("submit",e=>{e.preventDefault();send()});
+document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.prompt)));
+document.getElementById("clear").onclick=()=>{messages=[];localStorage.removeItem("nihal-chat");render()};
+document.getElementById("voice").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){status.textContent="Voice input is not supported in this browser";return}const rec=new SR();rec.lang="hi-IN";rec.onresult=e=>{input.value=e.results[0][0].transcript;input.focus()};rec.start();status.textContent="Listening…"};
+input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
+render();
+</script></body></html>
