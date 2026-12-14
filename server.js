@@ -65,54 +65,82 @@ app.post("/api/image", async (req, res) => {
     const { prompt = "", attachments = [] } = req.body || {};
     if (!String(prompt).trim()) return res.status(400).json({ error: "Image ka description likho." });
 
-    const model = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image";
-    const input = [{ type: "text", text: String(prompt).slice(0, 5000) }];
-
-    for (const file of attachments.slice(0, 1)) {
-      if (!file || typeof file.data !== "string" || !["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)) continue;
-      if (file.data.length > 8_500_000) return res.status(413).json({ error: "Image 6 MB se chhoti honi chahiye." });
-      input.push({ type: "image", mime_type: file.mimeType, data: file.data });
+    const textPrompt = String(prompt).slice(0, 5000);
+    const files = attachments.slice(0, 1).filter(file =>
+      file && typeof file.data === "string" &&
+      ["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)
+    );
+    if (files[0]?.data.length > 8_500_000) {
+      return res.status(413).json({ error: "Image 6 MB se chhoti honi chahiye." });
     }
 
-    // Gemini's current Nano Banana image models use the Interactions API.
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": API_KEY()
-      },
-      body: JSON.stringify({
-        model,
-        input,
-        response_format: {
-          type: "image",
-          mime_type: "image/png",
-          aspect_ratio: "1:1",
-          image_size: "1K"
+    const input = [{ type: "text", text: textPrompt }];
+    if (files[0]) input.push({ type: "image", mime_type: files[0].mimeType, data: files[0].data });
+
+    let lastError;
+    // Retry the fast image model once for temporary provider overload.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY() },
+          body: JSON.stringify({
+            model: "gemini-3.1-flash-image",
+            input,
+            response_format: { type: "image", mime_type: "image/png", aspect_ratio: "1:1", image_size: "1K" }
+          }),
+          signal: AbortSignal.timeout(180000)
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          const error = new Error(data.error?.message || data.message || "Gemini image request failed.");
+          error.status = response.status;
+          throw error;
         }
-      }),
-      signal: AbortSignal.timeout(180000)
-    });
-
-    const data = await response.json();
-    if (!response.ok) {
-      const err = new Error(data.error?.message || data.message || "Gemini image request failed.");
-      err.status = response.status;
-      throw err;
+        const generated = data.output_image ||
+          data.steps?.flatMap(step => step.content || []).find(part => part.type === "image" && part.data);
+        if (generated?.data) {
+          return res.json({ reply: "Image ready hai!", image: generated.data, mimeType: generated.mime_type || "image/png" });
+        }
+        throw new Error("Gemini ne image return nahi ki.");
+      } catch (error) {
+        lastError = error;
+        if (![429, 500, 502, 503, 504].includes(error.status) || attempt === 1) break;
+        await new Promise(resolve => setTimeout(resolve, 1200));
+      }
     }
 
-    const generated = data.output_image || null;
-    if (!generated?.data) {
-      const message = data.error?.message || data.message || "Gemini ne image return nahi ki. API model access, billing ya quota check karein.";
-      return res.status(502).json({ error: message });
+    // Backup image model/API path if Nano Banana 2 is temporarily overloaded.
+    try {
+      const parts = [{ text: textPrompt }];
+      if (files[0]) parts.push({ inlineData: { mimeType: files[0].mimeType, data: files[0].data } });
+      const backup = await geminiRequest("gemini-3-pro-image", {
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          responseModalities: ["IMAGE"],
+          imageConfig: { aspectRatio: "1:1", imageSize: "1K" }
+        }
+      });
+      const imagePart = backup.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data);
+      if (imagePart?.inlineData?.data) {
+        return res.json({ reply: "Image ready hai!", image: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png" });
+      }
+      throw new Error("Backup model ne image return nahi ki.");
+    } catch (backupError) {
+      console.error("Image generation failed:", JSON.stringify({
+        primaryStatus: lastError?.status || null,
+        primaryError: lastError?.message || "unknown",
+        backupStatus: backupError.status || null,
+        backupError: backupError.message || "unknown"
+      }));
+      const status = backupError.status || lastError?.status || 502;
+      const message = [429, 500, 502, 503, 504].includes(status)
+        ? "Dono image models abhi busy hain. Thodi der baad dobara try karein."
+        : backupError.message || lastError?.message || "Image generation failed.";
+      return res.status(status).json({ error: message });
     }
-
-    res.json({
-      reply: "Image ready hai!",
-      image: generated.data,
-      mimeType: generated.mime_type || "image/png"
-    });
   } catch (error) {
+    console.error("Image route error:", error.message);
     res.status(error.status || 500).json({ error: error.message || "Image generation failed." });
   }
 });
