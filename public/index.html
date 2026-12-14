@@ -401,7 +401,7 @@ async function send(text){
  messages.push({role:"user",text:displayText});input.value="";save();status.textContent=operationStages[operation][0]+"…";document.body.classList.add("ai-thinking");document.getElementById("send").disabled=true;
  let progressNode=null,progressTimer=null;
  progressNode=document.createElement("div");progressNode.className="ai-progress op-"+operation;progressNode.dataset.kind=operation;progressNode.innerHTML='<span class="spin"></span><div class="progress-copy"><div class="progress-title">'+operationTitles[operation]+'<span class="dots"></span></div><div class="progress-sub">'+operationStages[operation][0]+'</div><div class="progress-track"><i></i></div></div>';chat.appendChild(progressNode);chat.scrollTop=chat.scrollHeight;
- let stage=0;progressTimer=setInterval(()=>{stage=Math.min(stage+1,operationStages[operation].length-1);const sub=progressNode?.querySelector(".progress-sub");if(sub)sub.textContent=operationStages[operation][stage];status.textContent=operationStages[operation][stage]+"…";},2200);}
+ let stage=0;progressTimer=setInterval(()=>{stage=Math.min(stage+1,operationStages[operation].length-1);const sub=progressNode?.querySelector(".progress-sub");if(sub)sub.textContent=operationStages[operation][stage];status.textContent=operationStages[operation][stage]+"…";},2200);
  try{
   let promptText=text||"Please analyze the attached file or image and explain its contents.";
   let attachments=[];
