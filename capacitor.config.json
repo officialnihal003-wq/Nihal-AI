@@ -1,0 +1,8 @@
+{
+  "appId": "com.nihal.ai",
+  "appName": "Nihal AI",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https"
+  }
+}
