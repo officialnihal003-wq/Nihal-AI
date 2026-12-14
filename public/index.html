@@ -85,6 +85,77 @@ body.ai-thinking .orb,body.ai-thinking .logo{box-shadow:0 0 48px #8e63f7aa}
 .modeBtn.active{box-shadow:0 0 0 1px #a8c7fa66,0 0 16px #8ab4f844}
 #fileQuick{border-style:dashed}
 @media(max-width:600px){.modeBar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.modeBtn{width:100%;font-size:12px;padding:10px 6px}}
+
+/* Nihal AI — soft sky-blue & blush-pink animated premium palette */
+:root{
+  --bg:#101827;--panel:#192638;--line:#34445c;--purple:#8ecbff;
+  --text:#f5f8ff;--muted:#b8c7da;
+  --sky:#78caff;--lightblue:#b8e4ff;--pink:#f2a9d5;--lightpink:#ffd1e8;
+}
+body{
+  background:
+    radial-gradient(ellipse at 12% 5%,#78caff28 0%,transparent 38%),
+    radial-gradient(ellipse at 88% 18%,#f2a9d52b 0%,transparent 38%),
+    linear-gradient(135deg,#101827,#172337,#1b2337,#172638);
+  background-size:180% 180%;
+  animation:softPastelFlow 18s ease-in-out infinite;
+}
+@keyframes softPastelFlow{
+  0%,100%{background-position:0% 35%}
+  50%{background-position:100% 65%}
+}
+/* Remove the previous loud rainbow overlay; keep the colour motion gentle. */
+.app::before{opacity:0!important;animation:none!important}
+.logo,.orb{
+  background:linear-gradient(125deg,var(--sky),var(--lightblue),var(--pink),var(--lightpink),var(--sky));
+  background-size:260% 260%;
+  animation:pastelGlow 11s ease-in-out infinite;
+  box-shadow:0 0 30px #8ecbff35,0 0 42px #f2a9d51c;
+}
+@keyframes pastelGlow{
+  0%,100%{background-position:0% 50%;filter:saturate(.95)}
+  50%{background-position:100% 50%;filter:saturate(1.12)}
+}
+.grad{
+  background-image:linear-gradient(100deg,#a9dcff,#d4edff,#f3b8dc,#ffd5e9,#a9dcff);
+  background-size:260% auto;
+  animation:pastelText 12s ease-in-out infinite;
+  color:transparent;background-clip:text;
+}
+@keyframes pastelText{0%,100%{background-position:0% center}50%{background-position:100% center}}
+.user{
+  background:linear-gradient(120deg,#397eae,#579ac8,#a66f9b,#c184aa);
+  background-size:220% 220%;
+  animation:pastelGlow 14s ease-in-out infinite;
+  color:#fff;
+}
+.assistant{background:linear-gradient(145deg,#1b2b40,#20283a);border:1px solid #53637b}
+form{background:#1a293c;border:1px solid #6385a3;box-shadow:0 0 18px #78caff12}
+.action{
+  background:linear-gradient(120deg,#78caff,#a9dcff,#e9a9d0);
+  background-size:220% 220%;animation:pastelGlow 12s ease-in-out infinite;
+  color:#172337;box-shadow:0 0 18px #78caff30;
+}
+.suggestions button,.modeBtn{
+  background:#1b2a3e;border:1px solid #536a84;color:#eaf5ff;
+  transition:background .3s,border-color .3s,box-shadow .3s;
+}
+.suggestions button:hover,.modeBtn:hover{background:#29364b;border-color:#91cfff;box-shadow:0 0 14px #78caff20}
+.modeBtn.active{
+  background:linear-gradient(110deg,#397eae,#87648f,#b9789f);
+  border-color:#f2b8dc;color:#fff;
+}
+.pill{background:#1b2a3e;border:1px solid #789bb8;color:#d9efff}
+.plusMenu{background:#1b2a3e;border:1px solid #6685a3}
+.plusMenu button{color:#edf6ff}.plusMenu small{color:#b8c7da}
+.sources a,.tools button{color:#a9dcff}
+header{border-bottom:1px solid #344b63}
+body.ai-thinking form{border-color:#f0b7dc;box-shadow:0 0 0 1px #78caff40,0 0 24px #f2a9d52b}
+body.ai-thinking .orb,body.ai-thinking .logo{box-shadow:0 0 38px #78caff55,0 0 48px #f2a9d533}
+@media(prefers-reduced-motion:reduce){
+ body,.logo,.orb,.grad,.user,.action{animation:none}
+}
+
 </style></head>
 <body><div class="app">
 <header><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
