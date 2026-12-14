@@ -22,7 +22,7 @@ form{display:flex;gap:8px;background:#151128;border:1px solid #45356c;border-rad
 textarea{resize:none;flex:1;background:transparent;border:0;outline:0;color:white;font:inherit;padding:10px;max-height:140px;min-height:44px;min-width:0}
 .action{border:0;border-radius:14px;background:#7545d1;color:white;padding:0 17px;font-size:18px;cursor:pointer}.action:disabled{opacity:.5}
 .tools{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px;padding:10px 5px}.tools button{background:none;border:0;color:#bca7f4;cursor:pointer;padding:3px}
-#fileName{display:none;color:#d8c9ff;font-size:12px;padding:4px 10px;overflow-wrap:anywhere}.toolButtons{display:flex;flex-wrap:wrap;gap:8px}
+#fileName{display:none;color:#d8c9ff;font-size:12px;padding:4px 10px;overflow-wrap:anywhere}.toolButtons{display:flex;flex-wrap:wrap;gap:8px}.plusWrap{position:relative;display:flex}.plusMenu{position:absolute;bottom:58px;left:0;width:220px;background:#17132a;border:1px solid #49366f;border-radius:16px;padding:8px;box-shadow:0 14px 40px #0009;display:none;z-index:20}.plusMenu.open{display:grid;gap:4px}.plusMenu button{background:transparent;border:0;color:#eee8ff;text-align:left;padding:12px;border-radius:10px;font-size:14px}.plusMenu button:active{background:#342456}.plusMenu small{display:block;color:#a49bbd;font-size:11px;margin-top:3px}
 footer{text-align:center;color:#716987;font-size:11px;padding:8px}
 @media(max-width:600px){.app{padding:12px}.welcome{padding:28px 5px}.msg{max-width:94%}.suggestions button{font-size:12px}.tools{align-items:flex-start;flex-direction:column}}
 </style></head>
@@ -37,7 +37,7 @@ footer{text-align:center;color:#716987;font-size:11px;padding:8px}
 <footer>Images and documents are processed for your question. AI can make mistakes; verify important information.</footer></div>
 <script>
 const chat=document.getElementById("chat"),welcome=document.getElementById("welcome"),input=document.getElementById("prompt"),status=document.getElementById("status");
-let messages=[];let selectedFile=null;let speakReplies=false;let mediaRecorder=null;let audioChunks=[];let isRecording=false;
+let messages=[];let selectedFile=null;let speakReplies=false;let voiceMode=false;let mediaRecorder=null;let audioChunks=[];let isRecording=false;
 try{messages=JSON.parse(localStorage.getItem("nihal-chat")||"[]")}catch{}
 function render(){chat.innerHTML="";welcome.style.display=messages.length?"none":"block";messages.forEach(m=>{const d=document.createElement("div");d.className="msg "+m.role;d.textContent=m.text;chat.appendChild(d)});chat.scrollTop=chat.scrollHeight}
 function save(){localStorage.setItem("nihal-chat",JSON.stringify(messages.slice(-40)));render()}
@@ -62,8 +62,7 @@ async function extractDocument(file){
  }
  throw new Error("Ye file type supported nahi hai.");
 }
-document.getElementById("attach").onclick=()=>document.getElementById("file").click();
-document.getElementById("file").addEventListener("change",e=>{selectedFile=e.target.files[0]||null;const el=document.getElementById("fileName");el.style.display=selectedFile?"block":"none";el.textContent=selectedFile?"📎 "+selectedFile.name+" · "+(selectedFile.size/1024/1024).toFixed(1)+" MB":"";});
+document.getElementById("attach").onclick=()=>document.getElementById("plusMenu").classList.toggle("open");\nfunction chooseFile(id){document.getElementById("plusMenu").classList.remove("open");document.getElementById(id).click()}\ndocument.getElementById("pickPhotos").onclick=()=>chooseFile("photos");document.getElementById("openCamera").onclick=()=>chooseFile("camera");document.getElementById("pickFiles").onclick=()=>chooseFile("file");\ndocument.getElementById("imageSoon").onclick=()=>{document.getElementById("plusMenu").classList.remove("open");status.textContent="Image creation feature abhi available nahi hai";};\n["file","photos","camera"].forEach(id=>document.getElementById(id).addEventListener("change",e=>{if(e.target.files&&e.target.files[0]){selectedFile=e.target.files[0];const el=document.getElementById("fileName");el.style.display="block";el.textContent="📎 "+selectedFile.name+" · "+(selectedFile.size/1024/1024).toFixed(1)+" MB";} }));
 async function send(text){
  text=(text||input.value).trim();if(!text&&!selectedFile)return;
  const file=selectedFile;selectedFile=null;document.getElementById("file").value="";document.getElementById("fileName").style.display="none";
@@ -109,7 +108,7 @@ document.getElementById("voice").onclick=async()=>{
   mediaRecorder.start();isRecording=true;btn.textContent="⏹ Stop recording";status.textContent="🔴 Listening… Bolna shuru karein";
  }catch(e){status.textContent=e.message||"Microphone permission nahi mili."}
 };
-document.getElementById("speak").onclick=()=>{speakReplies=!speakReplies;document.getElementById("speak").textContent="🔊 Voice reply: "+(speakReplies?"On":"Off");if(!speakReplies&&"speechSynthesis"in window)speechSynthesis.cancel()};
+document.getElementById("speak").onclick=()=>{speakReplies=!speakReplies;voiceMode=false;document.getElementById("speak").textContent="🔊 Voice reply: "+(speakReplies?"On":"Off");if(!speakReplies&&"speechSynthesis"in window)speechSynthesis.cancel()};
 input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
 render();
 </script></body></html>
