@@ -113,12 +113,12 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
 app.post("/api/chat", async (req, res) => {
   try {
     const { messages = [], prompt = "", attachments = [], search = false, studyMode = false, mode = "auto" } = req.body || {};
-    const contents = messages.slice(-12).map(m => ({
+    const contents = messages.slice(-40).map(m => ({
       role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: String(m.text || "").slice(0, 5000) }]
+      parts: [{ text: String(m.text || "").slice(0, 12000) }]
     }));
-    const currentParts = [{ text: String(prompt).slice(0, 12000) }];
-    for (const file of attachments.slice(0, 3)) {
+    const currentParts = [{ text: String(prompt).slice(0, 30000) }];
+    for (const file of attachments.slice(0, 5)) {
       if (!file || typeof file.data !== "string" || typeof file.mimeType !== "string") continue;
       const allowed = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
       if (!allowed.includes(file.mimeType)) continue;
