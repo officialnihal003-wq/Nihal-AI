@@ -287,6 +287,20 @@ body.ai-thinking .orb,body.ai-thinking .logo{
 body.ai-thinking form{border-color:var(--mood-two);box-shadow:0 0 0 1px color-mix(in srgb,var(--mood-one) 35%,transparent),0 0 22px color-mix(in srgb,var(--mood-two) 24%,transparent);}
 @media(prefers-reduced-motion:reduce){.app{animation:none}.app::after{transition:none}}
 
+
+/* Keep the Gemini-inspired brand mark fixed; only the app theme cycles. */
+.logo{
+ background:linear-gradient(135deg,#078EFA 0%,#4796E3 38%,#AD89EB 72%,#9177C7 100%)!important;
+ background-size:100% 100%!important;
+ animation:geminiLogoBreath 4s ease-in-out infinite!important;
+ box-shadow:0 0 28px #078efa35,0 0 34px #ad89eb28!important;
+}
+.logo::after{display:none!important}
+@keyframes geminiLogoBreath{
+ 0%,100%{filter:brightness(1) saturate(1)}
+ 50%{filter:brightness(1.12) saturate(1.08)}
+}
+@media(prefers-reduced-motion:reduce){.logo{animation:none!important}}
 </style></head>
 <body><div class="app">
 <header><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
