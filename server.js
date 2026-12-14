@@ -123,7 +123,7 @@ app.post("/api/tts", async (req, res) => {
     if (!text) return res.status(400).json({ error: "Speech text is empty." });
     const allowedVoices = ["Puck", "Kore", "Charon", "Aoede", "Sulafat", "Zephyr", "Fenrir", "Leda"];
     const voice = allowedVoices.includes(req.body?.voice) ? req.body.voice : "Puck";
-    const language = /[\\u0900-\\u097f]/.test(text) || /\\b(aur|hai|hain|kya|kaise|kyun|nahi|nahin|haan|bhai|batao|karna|karo|chahiye|mujhe|tum|aap|mera|meri|yeh|woh|mein|me|se|ko|par|acha|achha|theek)\\b/i.test(text) ? "Hindi" : "English";
+    const language = /[\u0900-\u097f]/.test(text) || /\b(aur|hai|hain|kya|kaise|kyun|nahi|nahin|haan|bhai|batao|karna|karo|chahiye|mujhe|tum|aap|mera|meri|yeh|woh|mein|me|se|ko|par|acha|achha|theek)\b/i.test(text) ? "Hindi" : "English";
     const data = await geminiRequest("gemini-3.8-flash-tts", {
       contents: [{ role: "user", parts: [{ text, speechMetadata: { style: "Speak naturally like a warm, expressive human conversation. Use clear pronunciation, natural pauses, and a friendly pace. Do not sound robotic." } }] }],
       generationConfig: {
