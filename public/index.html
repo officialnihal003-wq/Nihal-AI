@@ -404,7 +404,7 @@ document.getElementById("pickFiles").onclick=()=>chooseFile("file");
 }));
 async function send(text){
  text=(text||input.value).trim();if(!text&&!selectedFile)return;
- const autoImageIntent=!imageMode && /\b(make|create|generate|draw|design)\b.{0,55}\b(image|picture|photo|logo|thumbnail|poster|wallpaper|banner|art)\b|\b(image|picture|photo|logo|thumbnail|poster|wallpaper|banner|tasveer)\b.{0,45}\b(bana|banao|bana\s+do|create|generate|draw)\b|\b(bana|banao|bana\s+do)\b.{0,45}\b(image|photo|tasveer|logo|thumbnail|poster)\b/i.test(text);
+ const autoImageIntent=!imageMode && (/(?:\b(?:make|create|generate|draw|design|need|want)\b|\b(?:bana|banao|banado|banado|chahiye|bana\s+do)\b|बनाओ|बनाना|बना\s*दो)/i.test(text) && /\b(?:image|images|picture|pictures|photo|photos|logo|logos|thumbnail|thumbnails|poster|wallpaper|banner|art|illustration|avatar|dp|profile\s*pic|gaming\s*logo)\b|tasveer|chitra|تصویر/i.test(text));
  const generateImage=imageMode||autoImageIntent;
  const file=selectedFile;selectedFile=null;document.getElementById("file").value="";document.getElementById("fileName").style.display="none";
  const displayText=(text?text:"Please analyze this attachment.")+(file?"\n📎 "+file.name:"");
