@@ -112,7 +112,7 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
 
 app.post("/api/chat", async (req, res) => {
   try {
-    const { messages = [], prompt = "", attachments = [], search = false, studyMode = false } = req.body || {};
+    const { messages = [], prompt = "", attachments = [], search = false, studyMode = false, mode = "auto" } = req.body || {};
     const contents = messages.slice(-12).map(m => ({
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: String(m.text || "").slice(0, 5000) }]
@@ -142,8 +142,25 @@ app.post("/api/chat", async (req, res) => {
       "Be action-oriented: if the user asks to add, update, deploy, send, or change something in this app, use available connected tools when authorized; otherwise clearly state what action is still needed. Never pretend an app feature was changed when only describing it.",
       "Never claim to have searched the web, opened a link, viewed a video, created a file, or completed an action unless the corresponding tool actually did it.",
       "If live/current facts are requested and web search is not available, say so clearly rather than guessing.",
-      "Reply naturally in the user's language and match their level of technical detail."
+      "Reply naturally in the user's language and match their level of technical detail.",
+      "Automatically recognize the user's task and choose the right working style without requiring special commands. Support writing, coding, research, analysis, tutoring, planning, brainstorming, summarization, translation, data interpretation, and creative production.",
+      "For hooks and short-form content, create strong audience-specific opening hooks, curiosity gaps, retention bridges, natural spoken language, and matching calls to action. Offer several distinct hook angles when useful; never promise virality.",
+      "For writing and copywriting, produce polished ready-to-use drafts with an appropriate voice, clear structure, and useful alternatives when the user requests them. For video or social content, include hooks, scripts, captions, titles, descriptions, hashtags or tags, and CTAs when relevant.",
+      "For coding tasks, act like a careful senior engineer: inspect the stated environment, provide complete coherent code rather than disconnected fragments, explain where files belong, include setup/run steps and tests, and consider security, accessibility, and edge cases. Never claim code was run unless it was actually executed.",
+      "For complex questions, reason carefully before answering, state important assumptions, compare viable approaches, identify trade-offs, and give a clear conclusion. Do not expose private chain-of-thought; provide concise reasoning summaries instead.",
+      "For project plans, turn vague goals into an actionable roadmap with milestones, dependencies, deliverables, and next steps. Make sensible decisions when details are missing.",
+      "When the user asks for a finished artifact, provide the complete copy-ready content and useful structure, not merely advice about how to create it."
     ];
+    const modeInstructions = {
+      auto: "",
+      writing: "Writing mode: focus on polished, ready-to-use writing. Match the audience, platform, tone and length. Include a strong opening, clear flow and CTA when appropriate.",
+      code: "Coding mode: provide a complete, maintainable solution with file names, dependencies, setup instructions, error handling, security considerations and tests. Explain the important implementation choices.",
+      hook: "Hook mode: specialize in compelling opening hooks for the specified audience and platform. Give distinct options (curiosity, bold claim, relatable pain point, surprising fact, story) and pair the best hook with a retention bridge. Keep claims truthful.",
+      deep: "Deep analysis mode: examine the question thoroughly, make assumptions explicit, compare alternatives, identify risks and edge cases, and finish with a concise recommendation or conclusion. Do not reveal hidden chain-of-thought.",
+      plan: "Planning mode: convert the goal into a complete practical roadmap with phases, ordered steps, required resources, milestones, risks and a clear first action.",
+      analyze: "Analysis mode: inspect the provided text, file, image or data carefully; separate observations from interpretation; highlight patterns, limitations and actionable findings."
+    };
+    if (modeInstructions[mode]) rules.push(modeInstructions[mode]);
     if (studyMode) rules.push("Study mode is enabled: act as a patient tutor, explain in small steps, use simple examples, and help the learner solve rather than merely dumping an answer.");
     if (search) rules.push("Web research is enabled. Use Google Search grounding for current facts, verify claims with sources, and distinguish sourced facts from explanation.");
 
