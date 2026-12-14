@@ -389,11 +389,13 @@ document.getElementById("pickFiles").onclick=()=>chooseFile("file");
 }));
 async function send(text){
  text=(text||input.value).trim();if(!text&&!selectedFile)return;
+ const autoImageIntent=!imageMode && /\b(make|create|generate|draw|design)\b.{0,55}\b(image|picture|photo|logo|thumbnail|poster|wallpaper|banner|art)\b|\b(image|picture|photo|logo|thumbnail|poster|wallpaper|banner|tasveer)\b.{0,45}\b(bana|banao|bana\s+do|create|generate|draw)\b|\b(bana|banao|bana\s+do)\b.{0,45}\b(image|photo|tasveer|logo|thumbnail|poster)\b/i.test(text);
+ const generateImage=imageMode||autoImageIntent;
  const file=selectedFile;selectedFile=null;document.getElementById("file").value="";document.getElementById("fileName").style.display="none";
  const displayText=(text?text:"Please analyze this attachment.")+(file?"\n📎 "+file.name:"");
- messages.push({role:"user",text:displayText});input.value="";save();status.textContent=imageMode?"Preparing image creation…":"Nihal AI is thinking…";document.body.classList.add("ai-thinking");document.getElementById("send").disabled=true;
+ messages.push({role:"user",text:displayText});input.value="";save();status.textContent=generateImage?"Preparing image creation…":"Nihal AI is thinking…";document.body.classList.add("ai-thinking");document.getElementById("send").disabled=true;
  let progressNode=null,progressTimer=null;
- if(imageMode){progressNode=document.createElement("div");progressNode.className="ai-progress";progressNode.innerHTML='<span class="spin"></span><div><div class="progress-title">Creating your image<span class="dots"></span></div><div class="progress-sub">Preparing your prompt</div></div>';chat.appendChild(progressNode);chat.scrollTop=chat.scrollHeight;let stage=0;const stages=["Preparing your prompt","Generating image with AI","Refining image details","Finishing your image"];progressTimer=setInterval(()=>{stage=Math.min(stage+1,stages.length-1);const sub=progressNode?.querySelector(".progress-sub");if(sub)sub.textContent=stages[stage];status.textContent=stages[stage]+"…";},2600);}
+ if(generateImage){progressNode=document.createElement("div");progressNode.className="ai-progress";progressNode.innerHTML='<span class="spin"></span><div><div class="progress-title">Creating your image<span class="dots"></span></div><div class="progress-sub">Preparing your prompt</div></div>';chat.appendChild(progressNode);chat.scrollTop=chat.scrollHeight;let stage=0;const stages=["Preparing your prompt","Generating image with AI","Refining image details","Finishing your image"];progressTimer=setInterval(()=>{stage=Math.min(stage+1,stages.length-1);const sub=progressNode?.querySelector(".progress-sub");if(sub)sub.textContent=stages[stage];status.textContent=stages[stage]+"…";},2600);}
  try{
   let promptText=text||"Please analyze the attached file or image and explain its contents.";
   let attachments=[];
@@ -403,12 +405,12 @@ async function send(text){
    else {const extracted=await extractDocument(file);promptText+="\n\nAttached file: "+file.name+"\nExtracted content:\n"+extracted.slice(0,30000);}
   }
   const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\/$/,"");
-  const endpoint=imageMode?"/api/image":"/api/chat";
-  const payload=imageMode?{prompt:promptText,attachments}:{messages:messages.slice(0,-1),prompt:promptText,attachments,search:searchMode};
+  const endpoint=generateImage?"/api/image":"/api/chat";
+  const payload=generateImage?{prompt:promptText,attachments}:{messages:messages.slice(0,-1),prompt:promptText,attachments,search:searchMode};
   const r=await fetch(apiBase+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   const data=await r.json();if(!r.ok)throw new Error(data.error||"Request failed");
-  messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[]});save();status.textContent=imageMode?"Image ready · Gemini AI":(searchMode?"Research complete · Sources attached":"Ready · Gemini AI");
-  if(speakReplies&&!imageMode)speak(data.reply||"");
+  messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[]});save();status.textContent=generateImage?"Image ready · Nihal AI":(searchMode?"Research complete · Sources attached":"Ready · Gemini AI");
+  if(speakReplies&&!generateImage)speak(data.reply||"");
  }catch(e){messages.push({role:"assistant",text:"Sorry, "+e.message});save();status.textContent="Something went wrong";}
  finally{if(progressTimer)clearInterval(progressTimer);if(progressNode)progressNode.remove();document.body.classList.remove("ai-thinking");document.getElementById("send").disabled=false;input.focus()}
 }
