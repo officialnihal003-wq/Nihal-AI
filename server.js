@@ -235,6 +235,18 @@ async function getYouTubeTranscript(videoId) {
   return { title: decodeYouTubeText(titleMatch?.[1] || ""), description: decodeYouTubeText(descMatch?.[1] || ""), language: track.languageCode || "unknown", transcript: lines.join("\n") };
 }
 
+
+async function getExternalYouTubeTranscript(videoId) {
+  const endpoint = "https://api.freetranscriptapi.com/v1/transcript?video_url=" + encodeURIComponent(videoId);
+  const response = await fetch(endpoint, { headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(20000) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || "External transcript service unavailable (" + response.status + ").");
+  const segments = Array.isArray(data.transcript) ? data.transcript : [];
+  const transcript = segments.map(item => String(item.text || "").trim()).filter(Boolean).join("\n");
+  if (!transcript) throw new Error(data.error?.message || "External service ko is video ke captions nahi mile.");
+  return { title: String(data.title || ""), language: String(data.language || "unknown"), transcript };
+}
+
 function getInstagramUrl(input) {
   try {
     const u = new URL(input);
@@ -285,12 +297,23 @@ app.post("/api/video", async (req, res) => {
       return res.json({ reply, title, videoUrl: inputUrl, provider: "gemini-video", platform });
     } catch (e) {
       if (platform === "YouTube") {
+        let v;
         try {
-          const v = await getYouTubeTranscript(id), transcript = v.transcript.slice(0, 48000);
-          const p = "Analyze only the supplied YouTube captions, not visuals. Reply in Hindi/Hinglish with overview, detailed explanation, key points and a reconstructed spoken script. Label it caption-based, not an exact official transcript. Title: " + v.title + "\nDescription: " + v.description + "\nTranscript:\n" + transcript;
+          v = await getYouTubeTranscript(id);
+        } catch (localError) {
+          console.warn("Built-in YouTube captions unavailable; trying independent transcript source:", localError.message);
+          try {
+            v = await getExternalYouTubeTranscript(id);
+          } catch (externalError) {
+            console.warn("Independent transcript source unavailable:", externalError.message);
+          }
+        }
+        if (v?.transcript) {
+          const transcript = v.transcript.slice(0, 48000);
+          const p = "Analyze only the supplied YouTube captions, not visuals. Reply in Hindi/Hinglish with overview, detailed explanation, key points and a reconstructed spoken script. Label it caption-based, not an exact official transcript. Title: " + (v.title || "") + "\nLanguage: " + (v.language || "unknown") + "\nTranscript:\n" + transcript;
           const reply = await cloudflareChat([{ role: "system", content: "Analyze only supplied captions. Do not invent visuals or dialogue." }, { role: "user", content: p }]);
-          return res.json({ reply, title: v.title, transcript, videoUrl: inputUrl, provider: "caption-fallback", note: "Captions only; video visuals were not accessible." });
-        } catch (f) { console.warn("Caption fallback failed:", f.message); }
+          return res.json({ reply, title: v.title || "", transcript, videoUrl: inputUrl, provider: "caption-fallback", note: "Transcript-based analysis; video visuals were not accessible." });
+        }
       }
       throw e;
     }
