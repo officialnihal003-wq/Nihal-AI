@@ -379,7 +379,7 @@ const chat=document.getElementById("chat"),welcome=document.getElementById("welc
 let messages=[];let selectedFile=null;let selectedMode="auto";let imageMode=false;let searchMode=false;let studyMode=false;let speakReplies=false;let recognition=null;
 try{const saved=JSON.parse(localStorage.getItem("nihal-chat")||"[]");messages=Array.isArray(saved)?saved.filter(m=>m&&typeof m==="object"):[]}catch{messages=[]}
 function render(){chat.innerHTML="";const safeMessages=Array.isArray(messages)?messages.filter(m=>m&&typeof m==="object"):[];welcome.style.display=safeMessages.length?"none":"block";safeMessages.forEach(m=>{const d=document.createElement("div");d.className="msg "+String(m.role||"assistant");const t=document.createElement("div");t.textContent=typeof m.text==="string"?m.text:String(m.text||"");d.appendChild(t);if(typeof m.image==="string"&&m.image){const img=document.createElement("img");img.src="data:"+(m.mimeType||"image/png")+";base64,"+m.image;img.alt="Generated image";d.appendChild(img)}if(Array.isArray(m.sources)&&m.sources.length){const box=document.createElement("div");box.className="sources";box.textContent="Sources";m.sources.forEach(s=>{if(!s||typeof s!=="object")return;const a=document.createElement("a");a.href=String(s.url||"#");a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(s.title||s.url||"Source");box.appendChild(a)});d.appendChild(box)}if(m.role==="assistant"){const actions=document.createElement("div");actions.className="msgActions";const copy=document.createElement("button");copy.type="button";copy.textContent="Copy reply";copy.onclick=async()=>{try{await navigator.clipboard.writeText(String(m.text||""));status.textContent="Reply copied";}catch{status.textContent="Copy is not supported in this browser";}};const saveText=document.createElement("button");saveText.type="button";saveText.textContent="Save as .txt";saveText.onclick=()=>{const blob=new Blob([String(m.text||"")],{type:"text/plain;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="nihal-ai-reply.txt";a.click();URL.revokeObjectURL(url);};actions.append(copy,saveText);d.appendChild(actions)}chat.appendChild(d)});chat.scrollTop=chat.scrollHeight}
-function save(){try{localStorage.setItem("nihal-chat",JSON.stringify(messages.slice(-40)))}catch(e){console.warn("Chat history could not be saved:",e)}render()}
+function save(){try{localStorage.setItem("nihal-chat",JSON.stringify(messages.slice(-100)))}catch(e){console.warn("Chat history could not be saved:",e)}render()}
 function fileToBase64(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]);r.onerror=reject;r.readAsDataURL(file)})}
 async function extractDocument(file){
  const name=file.name.toLowerCase();
@@ -388,7 +388,7 @@ async function extractDocument(file){
   if(!window.pdfjsLib)throw new Error("PDF reader load nahi hua. Internet connection check karein.");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let out="";
-  for(let i=1;i<=Math.min(pdf.numPages,35);i++){const page=await pdf.getPage(i);const c=await page.getTextContent();out+="\n[Page "+i+"] "+c.items.map(x=>x.str).join(" ")}
+  for(let i=1;i<=Math.min(pdf.numPages,60);i++){const page=await pdf.getPage(i);const c=await page.getTextContent();out+="\n[Page "+i+"] "+c.items.map(x=>x.str).join(" ")}
   return out;
  }
  if(name.endsWith(".docx")){
@@ -430,9 +430,9 @@ async function send(text){
   let promptText=text||"Please analyze the attached file or image and explain its contents.";
   let attachments=[];
   if(file){
-   if(file.size>6*1024*1024)throw new Error("File 6 MB se chhoti honi chahiye.");
+   if(file.size>8*1024*1024)throw new Error("File 8 MB se chhoti honi chahiye.");
    if(file.type.startsWith("image/"))attachments.push({mimeType:file.type,data:await fileToBase64(file)});
-   else {const extracted=await extractDocument(file);promptText+="\n\nAttached file: "+file.name+"\nExtracted content:\n"+extracted.slice(0,30000);}
+   else {const extracted=await extractDocument(file);promptText+="\n\nAttached file: "+file.name+"\nExtracted content:\n"+extracted.slice(0,60000);}
   }
   const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\/$/,"");
   const videoUrlMatch=!generateImage && text.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)[A-Za-z0-9_-]{11}[^\s]*|youtu\.be\/[A-Za-z0-9_-]{11}[^\s]*|instagram\.com\/(?:reel|reels|p|tv)\/[^\s]*)/i);
