@@ -393,9 +393,15 @@ async function send(text){
  const generateImage=imageMode||autoImageIntent;
  const file=selectedFile;selectedFile=null;document.getElementById("file").value="";document.getElementById("fileName").style.display="none";
  const displayText=(text?text:"Please analyze this attachment.")+(file?"\n📎 "+file.name:"");
- messages.push({role:"user",text:displayText});input.value="";save();status.textContent=generateImage?"Preparing image creation…":"Nihal AI is thinking…";document.body.classList.add("ai-thinking");document.getElementById("send").disabled=true;
+ const youtubeIntent=/https?:\\/\\/(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|shorts\\/|live\\/|embed\\/)[\\w-]{11}|youtu\\.be\\/[\\w-]{11})/i.test(text);
+ const researchIntent=/\\b(research|deep research|investigate|sources|compare|latest information|find information)\\b/i.test(text);
+ const operation=generateImage?"image":youtubeIntent?"youtube":(searchMode||researchIntent)?"research":file?"file":"chat";
+ const operationStages={image:["Preparing your prompt","Generating image with AI","Refining image details","Finishing your image"],youtube:["Connecting to YouTube","Reading captions and video details","Analyzing transcript with AI","Preparing video insights"],research:["Searching the web","Collecting relevant sources","Checking and comparing information","Writing research summary"],file:["Opening your file","Reading and extracting content","Understanding file information","Preparing your answer"],chat:["Understanding your message","Thinking through the answer","Preparing a clear response"]};
+ const operationTitles={image:"Creating your image",youtube:"Analyzing YouTube video",research:searchMode?"Searching the web":"Doing deep research",file:"Reading your file",chat:"Thinking"};
+ messages.push({role:"user",text:displayText});input.value="";save();status.textContent=operationStages[operation][0]+"…";document.body.classList.add("ai-thinking");document.getElementById("send").disabled=true;
  let progressNode=null,progressTimer=null;
- if(generateImage){progressNode=document.createElement("div");progressNode.className="ai-progress";progressNode.innerHTML='<span class="spin"></span><div><div class="progress-title">Creating Animation<span class="dots"></span></div><div class="progress-sub">Preparing your prompt</div></div>';chat.appendChild(progressNode);chat.scrollTop=chat.scrollHeight;let stage=0;const stages=["Preparing your prompt","Generating image with AI","Refining image details","Finishing your image"];progressTimer=setInterval(()=>{stage=Math.min(stage+1,stages.length-1);const sub=progressNode?.querySelector(".progress-sub");if(sub)sub.textContent=stages[stage];status.textContent=stages[stage]+"…";},2600);}
+ progressNode=document.createElement("div");progressNode.className="ai-progress op-"+operation;progressNode.dataset.kind=operation;progressNode.innerHTML='<span class="spin"></span><div class="progress-copy"><div class="progress-title">'+operationTitles[operation]+'<span class="dots"></span></div><div class="progress-sub">'+operationStages[operation][0]+'</div><div class="progress-track"><i></i></div></div>';chat.appendChild(progressNode);chat.scrollTop=chat.scrollHeight;
+ let stage=0;progressTimer=setInterval(()=>{stage=Math.min(stage+1,operationStages[operation].length-1);const sub=progressNode?.querySelector(".progress-sub");if(sub)sub.textContent=operationStages[operation][stage];status.textContent=operationStages[operation][stage]+"…";},2200);}
  try{
   let promptText=text||"Please analyze the attached file or image and explain its contents.";
   let attachments=[];
@@ -407,7 +413,7 @@ async function send(text){
   const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\/$/,"");
   const youtubeUrlMatch=!generateImage && text.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)[\w-]{11}[^\s]*|youtu\.be\/[\w-]{11}[^\s]*)/i);
   const youtubeRequest=Boolean(youtubeUrlMatch);
-  if(youtubeRequest && progressNode===null){progressNode=document.createElement("div");progressNode.className="ai-progress";progressNode.innerHTML='<span class="spin"></span><div><div class="progress-title">Analyzing YouTube video<span class="dots"></span></div><div class="progress-sub">Getting video captions and details</div></div>';chat.appendChild(progressNode);chat.scrollTop=chat.scrollHeight;}
+  if(youtubeRequest && progressNode){progressNode.dataset.kind="youtube";progressNode.className="ai-progress op-youtube";const title=progressNode.querySelector(".progress-title"),sub=progressNode.querySelector(".progress-sub");if(title)title.firstChild.textContent="Analyzing YouTube video";if(sub)sub.textContent="Getting video captions and details";}
   const endpoint=generateImage?"/api/image":youtubeRequest?"/api/youtube":"/api/chat";
   const payload=generateImage?{prompt:promptText,attachments}:youtubeRequest?{url:youtubeUrlMatch[0]}:{messages:messages.slice(0,-1),prompt:promptText,attachments,search:searchMode};
   const r=await fetch(apiBase+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
@@ -424,7 +430,7 @@ imageModeBtn.onclick=()=>{imageMode=!imageMode;imageModeBtn.classList.toggle("ac
 searchModeBtn.onclick=()=>{searchMode=!searchMode;searchModeBtn.classList.toggle("active",searchMode);status.textContent=searchMode?"Web search enabled":"Web search disabled";};
 speakModeBtn.onclick=()=>{speakReplies=!speakReplies;speakModeBtn.classList.toggle("active",speakReplies);status.textContent=speakReplies?"Voice replies enabled":"Voice replies disabled";};
 function speak(text){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="hi-IN";window.speechSynthesis.speak(u);}
-voiceModeBtn.onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){status.textContent="Voice assistant is not supported here. Chrome browser try karein.";return;}if(recognition){recognition.stop();return;}speakReplies=true;speakModeBtn.classList.add("active");recognition=new SR();recognition.lang="hi-IN";recognition.interimResults=false;recognition.maxAlternatives=1;recognition.onstart=()=>{voiceModeBtn.classList.add("active");status.textContent="Listening… Boliye.";};recognition.onresult=e=>{const spoken=e.results[0][0].transcript;input.value=spoken;status.textContent="Aapki baat bhej raha hoon…";send(spoken);};recognition.onerror=e=>{status.textContent="Voice assistant: "+e.error;};recognition.onend=()=>{voiceModeBtn.classList.remove("active");recognition=null;};recognition.start();};
+voiceModeBtn.onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){status.textContent="Voice assistant is not supported here. Chrome browser try karein.";return;}if(recognition){recognition.stop();return;}speakReplies=true;speakModeBtn.classList.add("active");recognition=new SR();recognition.lang="hi-IN";recognition.interimResults=false;recognition.maxAlternatives=1;recognition.onstart=()=>{voiceModeBtn.classList.add("active");document.body.classList.add("voice-listening");status.textContent="Listening… Boliye.";};recognition.onresult=e=>{const spoken=e.results[0][0].transcript;input.value=spoken;status.textContent="Aapki baat bhej raha hoon…";send(spoken);};recognition.onerror=e=>{status.textContent="Voice assistant: "+e.error;};recognition.onend=()=>{voiceModeBtn.classList.remove("active");document.body.classList.remove("voice-listening");recognition=null;};recognition.start();};
 document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.prompt)));
 document.getElementById("clear").onclick=()=>{messages=[];localStorage.removeItem("nihal-chat");render()};
 input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
@@ -441,7 +447,7 @@ document.getElementById("makeVideo").onclick=async()=>{
  const result=document.getElementById("videoResult"),download=document.getElementById("videoDownload");
  if(!prompt&&!photoFiles.length){statusEl.textContent="Video ka prompt likho ya kam se kam ek photo add karo.";return;}
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){statusEl.textContent="Is browser mein video export support nahi hai. Android Chrome ya desktop Chrome try karein.";return;}
- button.disabled=true;result.style.display="none";download.style.display="none";statusEl.textContent="Video scenes taiyar ho rahe hain…";
+ button.disabled=true;result.style.display="none";download.style.display="none";statusEl.classList.add("video-working");statusEl.textContent="Preparing scenes and loading media…";
  let audioEl=null,raf=0,recorder=null;
  try{
   const canvas=document.createElement("canvas");canvas.width=720;canvas.height=1280;
@@ -480,12 +486,28 @@ document.getElementById("makeVideo").onclick=async()=>{
    if(elapsed<totalMs)raf=requestAnimationFrame(draw);else if(recorder.state==="recording")recorder.stop();
   };
   recorder.start(250);if(audioEl){try{await audioEl.play();}catch{}}
-  raf=requestAnimationFrame(draw);statusEl.textContent="Video record ho raha hai… "+seconds+" seconds";
+  raf=requestAnimationFrame(draw);statusEl.textContent="Rendering video frames… "+seconds+" seconds";
   const blob=await finished;const url=URL.createObjectURL(blob);result.src=url;result.style.display="block";download.href=url;download.style.display="block";download.download="nihal-ai-video.webm";statusEl.textContent="Video ready! Preview dekho aur Download your video par tap karo.";
   loaded.forEach(x=>URL.revokeObjectURL(x.url));
  }catch(err){cancelAnimationFrame(raf);if(recorder&&recorder.state==="recording")recorder.stop();statusEl.textContent="Video create nahi hua: "+(err.message||"Unknown error");}
- finally{if(audioEl){audioEl.pause();audioEl.src="";}button.disabled=false;}
+ finally{statusEl.classList.remove("video-working");if(audioEl){audioEl.pause();audioEl.src="";}button.disabled=false;}
 };
+
+/* Command-specific activity animations */
+.ai-progress{width:min(560px,94%);max-width:94%;display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid #6b8fc455;border-radius:17px;background:linear-gradient(125deg,#18263a,#24233b,#1a2b40);background-size:220% 220%;animation:opPanel 3.8s ease-in-out infinite;box-shadow:0 8px 28px #0003;color:#f5f8ff}
+.ai-progress .spin{width:23px;height:23px;flex:0 0 23px;border:2px solid #8ab4f844;border-top-color:#078efa;border-right-color:#ad89eb;border-radius:50%;animation:opSpin .9s linear infinite}
+.ai-progress .progress-copy{min-width:0;flex:1}.ai-progress .progress-title{font-size:13px;font-weight:750}.ai-progress .progress-sub{font-size:11px;color:#bdc9dc;margin-top:4px;min-height:15px}.ai-progress .dots:after{content:"";animation:opDots 1.2s steps(4,end) infinite}
+.ai-progress .progress-track{height:3px;margin-top:9px;border-radius:9px;background:#ffffff18;overflow:hidden}.ai-progress .progress-track i{display:block;width:35%;height:100%;border-radius:9px;background:linear-gradient(90deg,#078efa,#ad89eb,#f2a9d5);animation:opTrack 2.1s ease-in-out infinite}
+.ai-progress.op-research .spin{border-top-color:#fbbc04;border-right-color:#0f9d58}.ai-progress.op-research .progress-track i{background:linear-gradient(90deg,#078efa,#0f9d58,#fbbc04)}
+.ai-progress.op-youtube .spin{border-top-color:#db4437;border-right-color:#fbbc04}.ai-progress.op-youtube .progress-track i{background:linear-gradient(90deg,#db4437,#fbbc04)}
+.ai-progress.op-file .spin{border-top-color:#0f9d58;border-right-color:#078efa}.ai-progress.op-file .progress-track i{background:linear-gradient(90deg,#0f9d58,#078efa)}
+@keyframes opSpin{to{transform:rotate(360deg)}}@keyframes opPanel{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}@keyframes opTrack{0%{transform:translateX(-120%)}100%{transform:translateX(300%)}}@keyframes opDots{0%{content:""}25%{content:"."}50%{content:".."}75%,100%{content:"..."}}
+body.voice-listening form{border-color:#078efa;box-shadow:0 0 0 2px #078efa33,0 0 24px #078efa33}
+body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;background:linear-gradient(120deg,#078efa,#ad89eb);color:#fff}
+@keyframes voicePulse{50%{box-shadow:0 0 0 7px #078efa22,0 0 24px #ad89eb55}}
+#videoStatus.video-working{position:relative;padding:12px 14px 12px 38px;border:1px solid #ad89eb55;border-radius:12px;background:#24233b;color:#e8e0ff}
+#videoStatus.video-working:before{content:"";position:absolute;left:14px;top:13px;width:13px;height:13px;border:2px solid #ad89eb55;border-top-color:#078efa;border-radius:50%;animation:opSpin .8s linear infinite}
+@media(prefers-reduced-motion:reduce){.ai-progress,.ai-progress .spin,.ai-progress .progress-track i,body.voice-listening #voiceMode,#videoStatus.video-working:before{animation:none!important}}
 
 render();
 </script></body></html>
