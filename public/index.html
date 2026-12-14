@@ -156,6 +156,96 @@ body.ai-thinking .orb,body.ai-thinking .logo{box-shadow:0 0 38px #78caff55,0 0 4
  body,.logo,.orb,.grad,.user,.action{animation:none}
 }
 
+
+/* Nihal AI — Gemini-inspired brand palette, refined and restrained */
+:root{
+ color-scheme:dark;
+ --bg:#131314;--panel:#1e1f20;--line:#34363a;
+ --text:#e3e3e3;--muted:#aeb4bd;
+ --brand-blue:#078EFA;--soft-blue:#4796E3;
+ --brand-purple:#AD89EB;--deep-lavender:#9177C7;
+ --google-blue:#4285F4;--google-red:#DB4437;
+ --google-yellow:#FBBC04;--google-green:#0F9D58;
+}
+body{
+ background:
+  radial-gradient(ellipse at 18% 0%,#078efa20 0%,transparent 42%),
+  radial-gradient(ellipse at 82% 5%,#ad89eb20 0%,transparent 42%),
+  #131314;
+ color:var(--text);
+}
+.app::before{
+ opacity:.23!important;filter:blur(55px) saturate(110%)!important;
+ background:
+  radial-gradient(ellipse at 20% 45%,#4285f455 0%,transparent 44%),
+  radial-gradient(ellipse at 48% 30%,#ad89eb55 0%,transparent 43%),
+  radial-gradient(ellipse at 76% 48%,#db443744 0%,transparent 40%),
+  radial-gradient(ellipse at 55% 78%,#fbbc0433 0%,transparent 38%)!important;
+ animation:geminiAmbient 16s ease-in-out infinite!important;
+}
+@keyframes geminiAmbient{
+ 0%,100%{transform:translate3d(-1%,0,0) scale(1)}
+ 50%{transform:translate3d(1%,12px,0) scale(1.035)}
+}
+.logo,.orb{
+ background:linear-gradient(135deg,#078efa 0%,#4796e3 28%,#ad89eb 62%,#9177c7 100%);
+ background-size:220% 220%;
+ animation:geminiBluePurple 9s ease-in-out infinite;
+ box-shadow:0 0 30px #078efa33,0 0 38px #ad89eb24;
+}
+@keyframes geminiBluePurple{
+ 0%,100%{background-position:0% 50%}
+ 50%{background-position:100% 50%}
+}
+.grad{
+ background-image:linear-gradient(100deg,#8ec5ff,#078efa,#ad89eb,#c8a9fa,#8ec5ff);
+ background-size:260% auto;animation:geminiWord 10s ease-in-out infinite;
+ color:transparent;background-clip:text;
+}
+@keyframes geminiWord{0%,100%{background-position:0% center}50%{background-position:100% center}}
+.user{
+ background:linear-gradient(120deg,#315d91,#405b8d,#675184);
+ color:#f5f3ff;
+}
+.assistant{background:#1e1f20;border:1px solid #34363a}
+form{background:#1e1f20;border:1px solid #45474b;transition:border-color .4s,box-shadow .4s}
+.action{
+ background:linear-gradient(120deg,#078efa,#4796e3 48%,#ad89eb);
+ color:#fff;border:0;box-shadow:0 0 16px #078efa28;
+}
+.suggestions button,.modeBtn{
+ background:#202124;border:1px solid #45474b;color:#e3e3e3;
+ transition:background .25s,border-color .25s,box-shadow .25s;
+}
+.suggestions button:hover,.modeBtn:hover{
+ background:#292a2d;border-color:#8ab4f8;box-shadow:0 0 12px #078efa18;
+}
+.modeBtn.active{
+ background:linear-gradient(110deg,#244f7d,#51416e);
+ border-color:#ad89eb;color:#fff;
+}
+.pill{background:#202124;border:1px solid #45474b;color:#c8d8f0}
+.plusMenu{background:#202124;border:1px solid #45474b}
+.plusMenu button{color:#e3e3e3}.plusMenu small{color:#aeb4bd}
+.sources a,.tools button{color:#8ab4f8}
+header{border-bottom:1px solid #34363a}
+body.ai-thinking form{
+ border-color:#ad89eb;box-shadow:0 0 0 1px #078efa30,0 0 22px #ad89eb24;
+}
+body.ai-thinking .orb,body.ai-thinking .logo{
+ box-shadow:0 0 34px #078efa55,0 0 42px #ad89eb38;
+}
+/* Four Google brand colours appear as a restrained sparkle accent, not a full-screen rainbow. */
+.logo{position:relative}
+.logo::after{
+ content:"";position:absolute;right:4px;top:4px;width:7px;height:7px;border-radius:50%;
+ background:#FBBC04;box-shadow:-8px 7px 0 #DB4437,-1px 15px 0 #0F9D58;
+ opacity:.95;
+}
+@media(prefers-reduced-motion:reduce){
+ .app::before,.logo,.orb,.grad{animation:none!important}
+}
+
 </style></head>
 <body><div class="app">
 <header><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
