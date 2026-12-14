@@ -79,7 +79,10 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
     "Do not add unrelated words, extra characters, random logos, watermarks, signatures, or decorative objects the user did not request.",
     "If the user requests a specific game character or logo, depict that requested subject/logo clearly rather than replacing it with generic text or unrelated imagery.",
     "If a reference image is attached, use it as visual guidance and preserve the requested subject; do not describe the attachment as a new unrelated subject.",
-    "Be concise but specific. Do not include explanations, headings, or alternative concepts."
+    "Never ask the user follow-up questions. If any detail is missing (character pose, colour palette, background, typography, composition, lighting, effects, or aspect ratio), choose the strongest professional option yourself based on the requested purpose and complete the design in one pass.",
+    "For gaming mascot logos, create an actual illustrated game-inspired mascot/character as the main visual, with the exact requested channel name as prominent custom typography. Do not return a design that is only words or plain text. Use a bold emblem composition, polished 3D/illustrated finish, controlled dramatic lighting, and a clean professional background unless the user requests otherwise.",
+    "For requests like 'X jaisa', treat the named creator/channel as style inspiration only; do not copy an existing logo exactly. Make an original design with similar professional energy and visual quality.",
+    "Be concise but specific. Return the finished image prompt only; never ask questions, give options, or include explanations or headings."
   ].join(" ");
   try {
     const data = await geminiRequest("gemini-3.8-flash", {
@@ -89,8 +92,16 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
     const refined = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
     return refined || String(userPrompt).slice(0, 5000);
   } catch (error) {
-    console.error("Image prompt understanding failed:", error.message || "unknown");
-    return String(userPrompt).slice(0, 5000);
+    console.error("Gemini image prompt understanding unavailable; trying Cloudflare AI:", error.message || "unknown");
+    try {
+      return await cloudflareChat([
+        { role: "system", content: instruction + " Never ask the user any follow-up questions. Fill in missing creative details yourself and return one complete image-generation prompt only." },
+        { role: "user", content: "User's image request: " + String(userPrompt).slice(0, 5000) + (hasReferenceImage ? "\\nA reference image is attached; use it as visual guidance." : "") }
+      ]);
+    } catch (cloudflareError) {
+      console.error("Cloudflare image prompt understanding failed:", cloudflareError.message || "unknown");
+      return String(userPrompt).slice(0, 5000);
+    }
   }
 }
 
@@ -240,11 +251,11 @@ app.post("/api/image", async (req, res) => {
       file && typeof file.data === "string" &&
       ["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)
     );
-    let textPrompt = rawPrompt;
+    // Automatically art-direct the request in one pass. Missing creative details are chosen
+    // by the AI; the user is never interrupted with avoidable clarification questions.
+    let textPrompt = await understandImagePrompt(rawPrompt, hasReferenceImage);
 
-    // Prefer the fast Cloudflare image path first; skip the extra prompt-rewrite round trip for quicker results.
-    // If Cloudflare is unavailable, the Gemini fallback below still gets an art-directed prompt.
-    // Prefer Cloudflare Workers AI for image generation when its free-tier credentials are configured.
+    // Prefer Cloudflare Workers AI for image generation when its credentials are configured.
     // This keeps image generation independent from Gemini's separate image quota.
     if (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
       try {
@@ -284,8 +295,6 @@ app.post("/api/image", async (req, res) => {
     }
 
     if (!API_KEY()) return res.status(502).json({ error: "Cloudflare image service abhi image nahi bana paaya. Gemini backup key available nahi hai; thodi der baad dobara try karein." });
-
-    textPrompt = await understandImagePrompt(rawPrompt, hasReferenceImage);
 
     const files = attachments.slice(0, 1).filter(file =>
       file && typeof file.data === "string" &&
