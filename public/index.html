@@ -28,16 +28,16 @@ footer{text-align:center;color:#716987;font-size:11px;padding:8px}
 </style></head>
 <body><div class="app">
 <header><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
-<main><section id="welcome" class="welcome"><div class="orb">✦</div><h1>Meet <span class="grad">Nihal AI</span></h1><p class="sub">Your intelligent assistant. Ask anything, understand files and images,<br>and use your voice to chat.</p>
+<main><section id="welcome" class="welcome"><div class="orb">✦</div><h1>Meet <span class="grad">Nihal AI</span></h1><p class="sub">Your intelligent assistant. Ask anything, understand files and images.</p>
 <div class="suggestions"><button data-prompt="Explain artificial intelligence in simple words">Explain AI simply</button><button data-prompt="Give me 5 creative business ideas">Creative ideas</button><button data-prompt="Help me write a professional email">Write an email</button><button data-prompt="Teach me something interesting">Surprise me</button></div></section><section id="chat" aria-live="polite"></section></main>
 <div class="composer">
 <div id="fileName"></div>
-<input id="file" type="file" hidden accept=".pdf,.txt,.md,.csv,.json,.docx,.xlsx,.xls"><input id="photos" type="file" hidden accept="image/*"><input id="camera" type="file" hidden accept="image/*" capture="environment"><form id="form"><div class="plusWrap"><button class="action" type="button" id="attach" aria-label="More options">＋</button><div class="plusMenu" id="plusMenu"><button type="button" id="pickPhotos">🖼️ Photos<small>Choose from gallery</small></button><button type="button" id="openCamera">📷 Camera<small>Take a picture</small></button><button type="button" id="pickFiles">📎 Files<small>PDF, Word, Excel, text</small></button><button type="button" id="menuVoice">🎙 Voice assistant<small>Talk and hear the reply</small></button><button type="button" id="imageSoon">✨ Create image<small>Coming soon</small></button></div></div><textarea id="prompt" placeholder="Message Nihal AI..." rows="1" required></textarea><button class="action" id="send" aria-label="Send">➤</button></form>
-<div class="tools"><span id="status">AI assistant · Free features</span><span class="toolButtons"><button type="button" id="voice">🎙 Start talking</button><button type="button" id="speak">🔊 Voice reply: Off</button><button type="button" id="clear">Clear chat</button></span></div></div>
+<input id="file" type="file" hidden accept=".pdf,.txt,.md,.csv,.json,.docx,.xlsx,.xls"><input id="photos" type="file" hidden accept="image/*"><input id="camera" type="file" hidden accept="image/*" capture="environment"><form id="form"><div class="plusWrap"><button class="action" type="button" id="attach" aria-label="More options">＋</button><div class="plusMenu" id="plusMenu"><button type="button" id="pickPhotos">🖼️ Photos<small>Choose from gallery</small></button><button type="button" id="openCamera">📷 Camera<small>Take a picture</small></button><button type="button" id="pickFiles">📎 Files<small>PDF, Word, Excel, text</small></button></div></div><textarea id="prompt" placeholder="Message Nihal AI..." rows="1" required></textarea><button class="action" id="send" aria-label="Send">➤</button></form>
+<div class="tools"><span id="status">AI assistant · Free features</span><span class="toolButtons"><button type="button" id="clear">Clear chat</button></span></div></div>
 <footer>Images and documents are processed for your question. AI can make mistakes; verify important information.</footer></div>
 <script>
 const chat=document.getElementById("chat"),welcome=document.getElementById("welcome"),input=document.getElementById("prompt"),status=document.getElementById("status");
-let messages=[];let selectedFile=null;let speakReplies=false;let voiceMode=false;let mediaRecorder=null;let audioChunks=[];let isRecording=false;
+let messages=[];let selectedFile=null;
 try{messages=JSON.parse(localStorage.getItem("nihal-chat")||"[]")}catch{}
 function render(){chat.innerHTML="";welcome.style.display=messages.length?"none":"block";messages.forEach(m=>{const d=document.createElement("div");d.className="msg "+m.role;d.textContent=m.text;chat.appendChild(d)});chat.scrollTop=chat.scrollHeight}
 function save(){localStorage.setItem("nihal-chat",JSON.stringify(messages.slice(-40)));render()}
@@ -67,7 +67,6 @@ function chooseFile(id){document.getElementById("plusMenu").classList.remove("op
 document.getElementById("pickPhotos").onclick=()=>chooseFile("photos");
 document.getElementById("openCamera").onclick=()=>chooseFile("camera");
 document.getElementById("pickFiles").onclick=()=>chooseFile("file");
-document.getElementById("imageSoon").onclick=()=>{document.getElementById("plusMenu").classList.remove("open");status.textContent="Image creation abhi add nahi hui hai."};
 ["file","photos","camera"].forEach(id=>document.getElementById(id).addEventListener("change",e=>{
  const picked=e.target.files&&e.target.files[0];if(!picked)return;
  selectedFile=picked;const el=document.getElementById("fileName");el.style.display="block";el.textContent="📎 "+picked.name+" · "+(picked.size/1024/1024).toFixed(1)+" MB";
@@ -89,29 +88,12 @@ async function send(text){
   const r=await fetch(apiBase+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:messages.slice(0,-1),prompt:promptText,attachments})});
   const data=await r.json();if(!r.ok)throw new Error(data.error||"Request failed");
   messages.push({role:"assistant",text:data.reply});save();status.textContent="Ready · Gemini AI";
-  if(speakReplies)speak(data.reply);
  }catch(e){messages.push({role:"assistant",text:"Sorry, "+e.message});save();status.textContent="Something went wrong";}
  finally{document.getElementById("send").disabled=false;input.focus()}
 }
-function speak(text){if(!("speechSynthesis"in window)){status.textContent="Voice reply supported nahi hai";return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="hi-IN";speechSynthesis.speak(u)}
 document.getElementById("form").addEventListener("submit",e=>{e.preventDefault();send()});
 document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.prompt)));
 document.getElementById("clear").onclick=()=>{messages=[];localStorage.removeItem("nihal-chat");render()};
-function startVoiceAssistant(){
- const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){status.textContent="Voice assistant ke liye Android Chrome mein app kholein.";return}
- const rec=new SR();rec.lang="hi-IN";rec.interimResults=false;rec.maxAlternatives=1;
- speakReplies=true;document.getElementById("speak").textContent="🔊 Voice reply: On";
- document.getElementById("plusMenu").classList.remove("open");
- rec.onstart=()=>status.textContent="🎙 Listening… Ab boliye";
- rec.onresult=e=>{const spoken=e.results[0][0].transcript;input.value=spoken;send(spoken)};
- rec.onerror=()=>status.textContent="Mic permission dein ya dobara try karein.";
- rec.onend=()=>{if(status.textContent.startsWith("🎙 Listening"))status.textContent="Ready"};
- try{rec.start()}catch(e){status.textContent="Microphone start nahi hua."}
-}
-document.getElementById("voice").onclick=startVoiceAssistant;
-document.getElementById("menuVoice").onclick=startVoiceAssistant;
-document.getElementById("speak").onclick=()=>{speakReplies=!speakReplies;document.getElementById("speak").textContent="🔊 Voice reply: "+(speakReplies?"On":"Off");if(!speakReplies&&"speechSynthesis"in window)speechSynthesis.cancel()};
 input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
 render();
 </script></body></html>
