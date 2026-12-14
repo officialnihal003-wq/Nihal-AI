@@ -14,17 +14,17 @@ app.post("/api/chat", async (req, res) => {
     const key = process.env.GEMINI_API_KEY;
     if (!key) return res.status(503).json({ error: "Server par Gemini API key configure nahi hai." });
     const { messages = [], prompt = "" } = req.body || {};
-    const contents = messages.slice(-20).map(m => ({
+    const contents = messages.slice(-8).map(m => ({
       role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: String(m.text || "").slice(0, 12000) }]
+      parts: [{ text: String(m.text || "").slice(0, 4000) }]
     }));
-    if (prompt) contents.push({ role: "user", parts: [{ text: String(prompt).slice(0, 12000) }] });
+    if (prompt) contents.push({ role: "user", parts: [{ text: String(prompt).slice(0, 4000) }] });
     if (!contents.length) return res.status(400).json({ error: "Message khaali hai." });
 
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=" + encodeURIComponent(key), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents, generationConfig: { temperature: 0.7, maxOutputTokens: 2048 } })
+      body: JSON.stringify({ contents, generationConfig: { temperature: 0.7, maxOutputTokens: 1024 } })
     });
     const data = await response.json();
     if (!response.ok) return res.status(response.status).json({ error: data.error?.message || "Gemini request failed." });
