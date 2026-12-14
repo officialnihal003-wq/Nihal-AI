@@ -324,6 +324,21 @@ body.ai-thinking form{border-color:var(--mood-two);box-shadow:0 0 0 1px color-mi
 #videoResult{display:none;width:100%;max-height:420px;background:#05070b;border-radius:14px;margin-top:8px}
 #videoDownload{display:none;color:#a8c7fa;text-align:center;padding:8px}
 @media(max-width:600px){.videoGrid{grid-template-columns:1fr}}
+/* Command-specific activity animations */
+.ai-progress{width:min(560px,94%);max-width:94%;display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid #6b8fc455;border-radius:17px;background:linear-gradient(125deg,#18263a,#24233b,#1a2b40);background-size:220% 220%;animation:opPanel 3.8s ease-in-out infinite;box-shadow:0 8px 28px #0003;color:#f5f8ff}
+.ai-progress .spin{width:23px;height:23px;flex:0 0 23px;border:2px solid #8ab4f844;border-top-color:#078efa;border-right-color:#ad89eb;border-radius:50%;animation:opSpin .9s linear infinite}
+.ai-progress .progress-copy{min-width:0;flex:1}.ai-progress .progress-title{font-size:13px;font-weight:750}.ai-progress .progress-sub{font-size:11px;color:#bdc9dc;margin-top:4px;min-height:15px}.ai-progress .dots:after{content:"";animation:opDots 1.2s steps(4,end) infinite}
+.ai-progress .progress-track{height:3px;margin-top:9px;border-radius:9px;background:#ffffff18;overflow:hidden}.ai-progress .progress-track i{display:block;width:35%;height:100%;border-radius:9px;background:linear-gradient(90deg,#078efa,#ad89eb,#f2a9d5);animation:opTrack 2.1s ease-in-out infinite}
+.ai-progress.op-research .spin{border-top-color:#fbbc04;border-right-color:#0f9d58}.ai-progress.op-research .progress-track i{background:linear-gradient(90deg,#078efa,#0f9d58,#fbbc04)}
+.ai-progress.op-youtube .spin{border-top-color:#db4437;border-right-color:#fbbc04}.ai-progress.op-youtube .progress-track i{background:linear-gradient(90deg,#db4437,#fbbc04)}
+.ai-progress.op-file .spin{border-top-color:#0f9d58;border-right-color:#078efa}.ai-progress.op-file .progress-track i{background:linear-gradient(90deg,#0f9d58,#078efa)}
+@keyframes opSpin{to{transform:rotate(360deg)}}@keyframes opPanel{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}@keyframes opTrack{0%{transform:translateX(-120%)}100%{transform:translateX(300%)}}@keyframes opDots{0%{content:""}25%{content:"."}50%{content:".."}75%,100%{content:"..."}}
+body.voice-listening form{border-color:#078efa;box-shadow:0 0 0 2px #078efa33,0 0 24px #078efa33}
+body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;background:linear-gradient(120deg,#078efa,#ad89eb);color:#fff}
+@keyframes voicePulse{50%{box-shadow:0 0 0 7px #078efa22,0 0 24px #ad89eb55}}
+#videoStatus.video-working{position:relative;padding:12px 14px 12px 38px;border:1px solid #ad89eb55;border-radius:12px;background:#24233b;color:#e8e0ff}
+#videoStatus.video-working:before{content:"";position:absolute;left:14px;top:13px;width:13px;height:13px;border:2px solid #ad89eb55;border-top-color:#078efa;border-radius:50%;animation:opSpin .8s linear infinite}
+@media(prefers-reduced-motion:reduce){.ai-progress,.ai-progress .spin,.ai-progress .progress-track i,body.voice-listening #voiceMode,#videoStatus.video-working:before{animation:none!important}}
 </style></head>
 <body><div class="app">
 <header><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
@@ -493,21 +508,7 @@ document.getElementById("makeVideo").onclick=async()=>{
  finally{statusEl.classList.remove("video-working");if(audioEl){audioEl.pause();audioEl.src="";}button.disabled=false;}
 };
 
-/* Command-specific activity animations */
-.ai-progress{width:min(560px,94%);max-width:94%;display:flex;align-items:center;gap:13px;padding:14px 16px;border:1px solid #6b8fc455;border-radius:17px;background:linear-gradient(125deg,#18263a,#24233b,#1a2b40);background-size:220% 220%;animation:opPanel 3.8s ease-in-out infinite;box-shadow:0 8px 28px #0003;color:#f5f8ff}
-.ai-progress .spin{width:23px;height:23px;flex:0 0 23px;border:2px solid #8ab4f844;border-top-color:#078efa;border-right-color:#ad89eb;border-radius:50%;animation:opSpin .9s linear infinite}
-.ai-progress .progress-copy{min-width:0;flex:1}.ai-progress .progress-title{font-size:13px;font-weight:750}.ai-progress .progress-sub{font-size:11px;color:#bdc9dc;margin-top:4px;min-height:15px}.ai-progress .dots:after{content:"";animation:opDots 1.2s steps(4,end) infinite}
-.ai-progress .progress-track{height:3px;margin-top:9px;border-radius:9px;background:#ffffff18;overflow:hidden}.ai-progress .progress-track i{display:block;width:35%;height:100%;border-radius:9px;background:linear-gradient(90deg,#078efa,#ad89eb,#f2a9d5);animation:opTrack 2.1s ease-in-out infinite}
-.ai-progress.op-research .spin{border-top-color:#fbbc04;border-right-color:#0f9d58}.ai-progress.op-research .progress-track i{background:linear-gradient(90deg,#078efa,#0f9d58,#fbbc04)}
-.ai-progress.op-youtube .spin{border-top-color:#db4437;border-right-color:#fbbc04}.ai-progress.op-youtube .progress-track i{background:linear-gradient(90deg,#db4437,#fbbc04)}
-.ai-progress.op-file .spin{border-top-color:#0f9d58;border-right-color:#078efa}.ai-progress.op-file .progress-track i{background:linear-gradient(90deg,#0f9d58,#078efa)}
-@keyframes opSpin{to{transform:rotate(360deg)}}@keyframes opPanel{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}@keyframes opTrack{0%{transform:translateX(-120%)}100%{transform:translateX(300%)}}@keyframes opDots{0%{content:""}25%{content:"."}50%{content:".."}75%,100%{content:"..."}}
-body.voice-listening form{border-color:#078efa;box-shadow:0 0 0 2px #078efa33,0 0 24px #078efa33}
-body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;background:linear-gradient(120deg,#078efa,#ad89eb);color:#fff}
-@keyframes voicePulse{50%{box-shadow:0 0 0 7px #078efa22,0 0 24px #ad89eb55}}
-#videoStatus.video-working{position:relative;padding:12px 14px 12px 38px;border:1px solid #ad89eb55;border-radius:12px;background:#24233b;color:#e8e0ff}
-#videoStatus.video-working:before{content:"";position:absolute;left:14px;top:13px;width:13px;height:13px;border:2px solid #ad89eb55;border-top-color:#078efa;border-radius:50%;animation:opSpin .8s linear infinite}
-@media(prefers-reduced-motion:reduce){.ai-progress,.ai-progress .spin,.ai-progress .progress-track i,body.voice-listening #voiceMode,#videoStatus.video-working:before{animation:none!important}}
+
 
 render();
 </script></body></html>
