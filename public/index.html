@@ -592,8 +592,36 @@ imageModeBtn.onclick=()=>{imageMode=!imageMode;imageModeBtn.classList.toggle("ac
 searchModeBtn.onclick=()=>{searchMode=!searchMode;searchModeBtn.classList.toggle("active",searchMode);status.textContent=searchMode?"Web search enabled":"Web search disabled";};
 studyModeBtn.onclick=()=>{studyMode=!studyMode;studyModeBtn.classList.toggle("active",studyMode);status.textContent=studyMode?"Study mode enabled":"Study mode disabled";};
 speakModeBtn.onclick=()=>{speakReplies=!speakReplies;speakModeBtn.classList.toggle("active",speakReplies);status.textContent=speakReplies?"Voice replies enabled":"Voice replies disabled";};
-function speak(text){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="hi-IN";window.speechSynthesis.speak(u);}
-voiceModeBtn.onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){status.textContent="Voice assistant is not supported here. Chrome browser try karein.";return;}if(recognition){recognition.stop();return;}speakReplies=true;speakModeBtn.classList.add("active");recognition=new SR();recognition.lang="hi-IN";recognition.interimResults=false;recognition.maxAlternatives=1;recognition.onstart=()=>{voiceModeBtn.classList.add("active");document.body.classList.add("voice-listening");status.textContent="Listening… Boliye.";};recognition.onresult=e=>{const spoken=e.results[0][0].transcript;input.value=spoken;status.textContent="Aapki baat bhej raha hoon…";send(spoken);};recognition.onerror=e=>{status.textContent="Voice assistant: "+e.error;};recognition.onend=()=>{voiceModeBtn.classList.remove("active");document.body.classList.remove("voice-listening");recognition=null;};recognition.start();};
+function detectVoiceLanguage(text){
+ const value=String(text||"").trim().toLowerCase();
+ if(/[\\u0900-\\u097f]/.test(value))return "hi-IN";
+ const hindiWords=/\\b(aur|hai|hain|kya|kaise|kyun|nahi|nahin|haan|bhai|batao|karna|karo|chahiye|mujhe|tum|aap|mera|meri|yeh|woh|mein|me|se|ko|par|acha|achha|theek)\\b/;
+ return hindiWords.test(value)?"hi-IN":"en-IN";
+}
+let lastVoiceLanguage=/^hi(?:-|$)/i.test(navigator.language||"")?"hi-IN":(/^en-IN$/i.test(navigator.language||"")?"en-IN":"en-US");
+function speak(text){
+ if(!("speechSynthesis" in window))return;
+ const language=detectVoiceLanguage(text);window.speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(text);u.lang=language;u.rate=1;u.pitch=1;
+ const voices=window.speechSynthesis.getVoices(),prefix=language.slice(0,2);
+ u.voice=voices.find(v=>v.lang.toLowerCase()===language.toLowerCase())||voices.find(v=>v.lang.toLowerCase().startsWith(prefix))||null;
+ window.speechSynthesis.speak(u);
+}
+voiceModeBtn.onclick=()=>{
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){status.textContent="Voice assistant is not supported here. Android Chrome try karein.";return;}
+ if(recognition){recognition.stop();return;}
+ speakReplies=true;speakModeBtn.classList.add("active");recognition=new SR();
+ recognition.lang=lastVoiceLanguage;recognition.interimResults=false;recognition.maxAlternatives=1;
+ recognition.onstart=()=>{voiceModeBtn.classList.add("active");document.body.classList.add("voice-listening");status.textContent="Listening… Hindi ya English mein boliye.";};
+ recognition.onresult=e=>{
+  const spoken=e.results[0][0].transcript;lastVoiceLanguage=detectVoiceLanguage(spoken);
+  input.value=spoken;status.textContent="Aapki baat bhej raha hoon…";send(spoken);
+ };
+ recognition.onerror=e=>{status.textContent=e.error==="no-speech"?"Awaaz nahi mili. Dobara boliye.":"Voice assistant: "+e.error;};
+ recognition.onend=()=>{voiceModeBtn.classList.remove("active");document.body.classList.remove("voice-listening");recognition=null;};
+ recognition.start();
+};
 document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.prompt)));
 document.getElementById("clear").onclick=()=>{messages=[];localStorage.removeItem("nihal-chat");render()};
 input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
