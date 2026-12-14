@@ -60,6 +60,24 @@ form{background:#1e1f20;border:1px solid #45474b}
 .sources a,.tools button{color:#a8c7fa}
 header{border-bottom:1px solid #34363a;border-image:none}
 @media(prefers-reduced-motion:reduce){.logo,.orb,.grad{animation:none}}
+
+/* Gemini-like living spectrum: soft, visible colour motion across the interface */
+.app{position:relative;isolation:isolate;overflow:hidden}
+.app::before{content:"";position:absolute;z-index:0;pointer-events:none;top:-230px;left:-35%;width:170%;height:650px;opacity:.48;filter:blur(48px) saturate(135%);background:radial-gradient(ellipse at 18% 42%,#4285f4aa 0%,transparent 43%),radial-gradient(ellipse at 48% 30%,#a142f4a0 0%,transparent 42%),radial-gradient(ellipse at 76% 48%,#ea4335a0 0%,transparent 38%),radial-gradient(ellipse at 55% 78%,#fbbc04a0 0%,transparent 36%);background-size:160% 160%;animation:geminiSpectrum 7s ease-in-out infinite}
+.app>header,.app>main,.app>.composer,.app>footer{position:relative;z-index:1}
+@keyframes geminiSpectrum{0%,100%{transform:translate3d(-2%,0,0) scale(1);background-position:0% 50%}50%{transform:translate3d(2%,18px,0) scale(1.06);background-position:100% 50%}}
+.logo,.orb{background:linear-gradient(125deg,#4285f4,#8e63f7,#d96570,#fbbc04,#4285f4);background-size:300% 300%;animation:geminiObject 7s ease-in-out infinite;box-shadow:0 0 34px #8e63f766}
+@keyframes geminiObject{0%,100%{background-position:0% 50%;filter:saturate(1)}50%{background-position:100% 50%;filter:saturate(1.25)}}
+.grad{background-image:linear-gradient(100deg,#8ab4f8,#c58af9,#f28b82,#fdd663,#8ab4f8);background-size:300% auto;animation:geminiTextSoft 7s ease-in-out infinite;color:transparent;background-clip:text}
+.user,.action{background:linear-gradient(115deg,#315da8,#7051a8,#a34f77,#9a7138,#315da8);background-size:300% 300%;animation:geminiObject 7s ease-in-out infinite}
+.action{color:#fff;box-shadow:0 0 18px #8e63f744}
+.modeBtn.active{background:linear-gradient(115deg,#315da8,#7051a8,#a34f77);background-size:220% 220%;animation:geminiObject 7s ease-in-out infinite;border-color:#b9a2f6;color:#fff}
+form{transition:border-color .7s ease,box-shadow .7s ease}
+body.ai-thinking .app::before{opacity:.82;animation-duration:5.5s}
+body.ai-thinking form{border-color:#a78bfa;box-shadow:0 0 0 1px #8ab4f855,0 0 28px #a142f455}
+body.ai-thinking .orb,body.ai-thinking .logo{box-shadow:0 0 48px #8e63f7aa}
+@media(prefers-reduced-motion:reduce){.app::before,.logo,.orb,.grad,.user,.action,.modeBtn.active{animation:none}}
+
 </style></head>
 <body><div class="app">
 <header><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
@@ -111,7 +129,7 @@ async function send(text){
  text=(text||input.value).trim();if(!text&&!selectedFile)return;
  const file=selectedFile;selectedFile=null;document.getElementById("file").value="";document.getElementById("fileName").style.display="none";
  const displayText=(text?text:"Please analyze this attachment.")+(file?"\n📎 "+file.name:"");
- messages.push({role:"user",text:displayText});input.value="";save();status.textContent="Nihal AI is thinking…";document.getElementById("send").disabled=true;
+ messages.push({role:"user",text:displayText});input.value="";save();status.textContent="Nihal AI is thinking…";document.body.classList.add("ai-thinking");document.getElementById("send").disabled=true;
  try{
   let promptText=text||"Please analyze the attached file or image and explain its contents.";
   let attachments=[];
@@ -128,7 +146,7 @@ async function send(text){
   messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[]});save();status.textContent=imageMode?"Image ready · Gemini AI":(searchMode?"Research complete · Sources attached":"Ready · Gemini AI");
   if(speakReplies&&!imageMode)speak(data.reply||"");
  }catch(e){messages.push({role:"assistant",text:"Sorry, "+e.message});save();status.textContent="Something went wrong";}
- finally{document.getElementById("send").disabled=false;input.focus()}
+ finally{document.body.classList.remove("ai-thinking");document.getElementById("send").disabled=false;input.focus()}
 }
 document.getElementById("form").addEventListener("submit",e=>{e.preventDefault();send()});
 const imageModeBtn=document.getElementById("imageMode"),searchModeBtn=document.getElementById("searchMode"),voiceModeBtn=document.getElementById("voiceMode"),speakModeBtn=document.getElementById("speakMode");
