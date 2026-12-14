@@ -73,6 +73,17 @@ header{border-bottom:1px solid #34363a;border-image:none}
 .action{color:#fff;box-shadow:0 0 18px #8e63f744}
 .modeBtn.active{background:linear-gradient(115deg,#315da8,#7051a8,#a34f77);background-size:220% 220%;animation:geminiObject 7s ease-in-out infinite;border-color:#b9a2f6;color:#fff}
 form{transition:border-color .7s ease,box-shadow .7s ease}
+
+/* Animated image-creation progress */
+.ai-progress{display:flex;align-items:center;gap:12px;max-width:88%;padding:13px 16px;border:1px solid #8ecbff55;border-radius:16px;background:linear-gradient(120deg,#192638,#25203d,#192638);background-size:220% 100%;animation:progressGlow 2.4s ease-in-out infinite;box-shadow:0 0 22px #78caff22;color:#f5f8ff}
+.ai-progress .spin{width:20px;height:20px;flex:0 0 20px;border:2px solid #8ecbff44;border-top-color:#ffd1e8;border-right-color:#78caff;border-radius:50%;animation:progressSpin .8s linear infinite}
+.ai-progress .progress-title{font-weight:700;font-size:13px}.ai-progress .progress-sub{font-size:11px;color:#b8c7da;margin-top:3px}
+.ai-progress .dots::after{content:"";animation:progressDots 1.3s steps(4,end) infinite}
+@keyframes progressSpin{to{transform:rotate(360deg)}}
+@keyframes progressGlow{0%,100%{background-position:0% 50%;box-shadow:0 0 14px #78caff18}50%{background-position:100% 50%;box-shadow:0 0 28px #f2a9d533}}
+@keyframes progressDots{0%{content:""}25%{content:"."}50%{content:".."}75%,100%{content:"..."}}
+@media(prefers-reduced-motion:reduce){.ai-progress,.ai-progress .spin{animation:none}}
+
 body.ai-thinking .app::before{opacity:.82;animation-duration:5.5s}
 body.ai-thinking form{border-color:#a78bfa;box-shadow:0 0 0 1px #8ab4f855,0 0 28px #a142f455}
 body.ai-thinking .orb,body.ai-thinking .logo{box-shadow:0 0 48px #8e63f7aa}
@@ -380,7 +391,9 @@ async function send(text){
  text=(text||input.value).trim();if(!text&&!selectedFile)return;
  const file=selectedFile;selectedFile=null;document.getElementById("file").value="";document.getElementById("fileName").style.display="none";
  const displayText=(text?text:"Please analyze this attachment.")+(file?"\n📎 "+file.name:"");
- messages.push({role:"user",text:displayText});input.value="";save();status.textContent="Nihal AI is thinking…";document.body.classList.add("ai-thinking");document.getElementById("send").disabled=true;
+ messages.push({role:"user",text:displayText});input.value="";save();status.textContent=imageMode?"Preparing image creation…":"Nihal AI is thinking…";document.body.classList.add("ai-thinking");document.getElementById("send").disabled=true;
+ let progressNode=null,progressTimer=null;
+ if(imageMode){progressNode=document.createElement("div");progressNode.className="ai-progress";progressNode.innerHTML='<span class="spin"></span><div><div class="progress-title">Creating your image<span class="dots"></span></div><div class="progress-sub">Preparing your prompt</div></div>';chat.appendChild(progressNode);chat.scrollTop=chat.scrollHeight;let stage=0;const stages=["Preparing your prompt","Generating image with AI","Refining image details","Finishing your image"];progressTimer=setInterval(()=>{stage=Math.min(stage+1,stages.length-1);const sub=progressNode?.querySelector(".progress-sub");if(sub)sub.textContent=stages[stage];status.textContent=stages[stage]+"…";},2600);}
  try{
   let promptText=text||"Please analyze the attached file or image and explain its contents.";
   let attachments=[];
@@ -397,7 +410,7 @@ async function send(text){
   messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[]});save();status.textContent=imageMode?"Image ready · Gemini AI":(searchMode?"Research complete · Sources attached":"Ready · Gemini AI");
   if(speakReplies&&!imageMode)speak(data.reply||"");
  }catch(e){messages.push({role:"assistant",text:"Sorry, "+e.message});save();status.textContent="Something went wrong";}
- finally{document.body.classList.remove("ai-thinking");document.getElementById("send").disabled=false;input.focus()}
+ finally{if(progressTimer)clearInterval(progressTimer);if(progressNode)progressNode.remove();document.body.classList.remove("ai-thinking");document.getElementById("send").disabled=false;input.focus()}
 }
 document.getElementById("form").addEventListener("submit",e=>{e.preventDefault();send()});
 const imageModeBtn=document.getElementById("imageMode"),searchModeBtn=document.getElementById("searchMode"),voiceModeBtn=document.getElementById("voiceMode"),speakModeBtn=document.getElementById("speakMode");
