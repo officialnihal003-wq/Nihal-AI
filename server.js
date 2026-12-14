@@ -49,12 +49,12 @@ app.get("/api/health", (_req, res) => {
   res.json({ ok: true, configured: Boolean(API_KEY()), imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image" });
 });
 
-async function geminiRequest(model, body) {
+async function geminiRequest(model, body, timeoutMs = 180000) {
   const response = await fetch(GEMINI_URL + model + ":generateContent?key=" + encodeURIComponent(API_KEY()), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(180000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   const data = await response.json();
   if (!response.ok) {
@@ -119,11 +119,11 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
 app.post("/api/chat", async (req, res) => {
   try {
     const { messages = [], prompt = "", attachments = [], search = false, studyMode = false, mode = "auto" } = req.body || {};
-    const contents = messages.slice(-60).map(m => ({
+    const contents = messages.slice(-32).map(m => ({
       role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: String(m.text || "").slice(0, 8000) }]
+      parts: [{ text: String(m.text || "").slice(0, 6000) }]
     }));
-    const currentParts = [{ text: String(prompt).slice(0, 30000) }];
+    const currentParts = [{ text: String(prompt).slice(0, 18000) }];
     for (const file of attachments.slice(0, 5)) {
       if (!file || typeof file.data !== "string" || typeof file.mimeType !== "string") continue;
       const allowed = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
@@ -180,7 +180,7 @@ app.post("/api/chat", async (req, res) => {
     let data;
     if (API_KEY()) {
       try {
-        data = await geminiRequest("gemini-3.8-flash", body);
+        data = await geminiRequest("gemini-3.8-flash", body, 45000);
       } catch (geminiError) {
         if (attachments.length || !CLOUDFLARE_ACCOUNT_ID() || !CLOUDFLARE_API_TOKEN() ||
             (!isGeminiQuotaError(geminiError) && (geminiError.status || 500) < 500)) throw geminiError;
