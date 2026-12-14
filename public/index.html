@@ -631,7 +631,7 @@ async function speak(text){
   const response=await fetch("/api/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:content,voice:aiVoiceSelect.value})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||"TTS unavailable");
   const mime=String(data.mimeType||"").toLowerCase();
-  const blob=mime.includes("pcm")?pcmToWavBlob(data.audio,Number((mime.match(/rate=(\\d+)/)||[])[1]||24000)):new Blob([Uint8Array.from(atob(data.audio),ch=>ch.charCodeAt(0))],{type:mime.split(";")[0]||"audio/wav"});
+  const blob=mime.includes("pcm")?pcmToWavBlob(data.audio,Number((mime.match(/rate=(\d+)/)||[])[1]||24000)):new Blob([Uint8Array.from(atob(data.audio),ch=>ch.charCodeAt(0))],{type:mime.split(";")[0]||"audio/wav"});
   const url=URL.createObjectURL(blob);voiceAudio=new Audio(url);voiceAudio.onplay=()=>{status.textContent="🔊 Nihal AI bol raha hai…";};
   voiceAudio.onended=()=>{URL.revokeObjectURL(url);voiceAudio=null;status.textContent="Voice reply complete";if(voiceConversationActive)setTimeout(startVoiceListening,350);};
   voiceAudio.onerror=()=>{URL.revokeObjectURL(url);voiceAudio=null;throw new Error("Audio playback failed");};
