@@ -376,10 +376,23 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
 <footer>Images and documents are processed for your question. AI can make mistakes; verify important information.</footer></div>
 <script>
 const chat=document.getElementById("chat"),welcome=document.getElementById("welcome"),input=document.getElementById("prompt"),status=document.getElementById("status");
-let messages=[];let selectedFile=null;let selectedMode="auto";let imageMode=false;let searchMode=false;let studyMode=false;let speakReplies=false;let recognition=null;
+let messages=[];let selectedFile=null;let selectedMode="auto";let imageMode=false;let searchMode=false;let studyMode=false;let speakReplies=false;let recognition=null;let isSending=false;
 try{const saved=JSON.parse(localStorage.getItem("nihal-chat")||"[]");messages=Array.isArray(saved)?saved.filter(m=>m&&typeof m==="object"):[]}catch{messages=[]}
-function render(){chat.innerHTML="";const safeMessages=Array.isArray(messages)?messages.filter(m=>m&&typeof m==="object"):[];welcome.style.display=safeMessages.length?"none":"block";safeMessages.forEach(m=>{const d=document.createElement("div");d.className="msg "+String(m.role||"assistant");const t=document.createElement("div");t.textContent=typeof m.text==="string"?m.text:String(m.text||"");d.appendChild(t);if(typeof m.image==="string"&&m.image){const img=document.createElement("img");img.src="data:"+(m.mimeType||"image/png")+";base64,"+m.image;img.alt="Generated image";d.appendChild(img)}if(Array.isArray(m.sources)&&m.sources.length){const box=document.createElement("div");box.className="sources";box.textContent="Sources";m.sources.forEach(s=>{if(!s||typeof s!=="object")return;const a=document.createElement("a");a.href=String(s.url||"#");a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(s.title||s.url||"Source");box.appendChild(a)});d.appendChild(box)}if(m.role==="assistant"){const actions=document.createElement("div");actions.className="msgActions";const copy=document.createElement("button");copy.type="button";copy.textContent="Copy reply";copy.onclick=async()=>{try{await navigator.clipboard.writeText(String(m.text||""));status.textContent="Reply copied";}catch{status.textContent="Copy is not supported in this browser";}};const saveText=document.createElement("button");saveText.type="button";saveText.textContent="Save as .txt";saveText.onclick=()=>{const blob=new Blob([String(m.text||"")],{type:"text/plain;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="nihal-ai-reply.txt";a.click();URL.revokeObjectURL(url);};actions.append(copy,saveText);d.appendChild(actions)}chat.appendChild(d)});chat.scrollTop=chat.scrollHeight}
-function save(){try{localStorage.setItem("nihal-chat",JSON.stringify(messages.slice(-100)))}catch(e){console.warn("Chat history could not be saved:",e)}render()}
+function render(){chat.innerHTML="";const safeMessages=Array.isArray(messages)?messages.filter(m=>m&&typeof m==="object"):[];welcome.style.display=safeMessages.length?"none":"block";safeMessages.forEach(m=>{const d=document.createElement("div");d.className="msg "+String(m.role||"assistant");const t=document.createElement("div");t.textContent=typeof m.text==="string"?m.text:String(m.text||"");d.appendChild(t);if(typeof m.image==="string"&&m.image){const img=document.createElement("img");img.src="data:"+(m.mimeType||"image/png")+";base64,"+m.image;img.alt="Generated image";d.appendChild(img)}else if(m.imageNotSaved){const note=document.createElement("div");note.className="sub";note.textContent="Image is visible only in this session; chat text was saved.";d.appendChild(note)}if(m.notice){const note=document.createElement("div");note.className="sub";note.textContent=String(m.notice);d.appendChild(note)}if(Array.isArray(m.sources)&&m.sources.length){const box=document.createElement("div");box.className="sources";box.textContent="Sources";m.sources.forEach(s=>{if(!s||typeof s!=="object")return;const a=document.createElement("a");a.href=String(s.url||"#");a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(s.title||s.url||"Source");box.appendChild(a)});d.appendChild(box)}if(m.role==="assistant"){const actions=document.createElement("div");actions.className="msgActions";const copy=document.createElement("button");copy.type="button";copy.textContent="Copy reply";copy.onclick=async()=>{try{await navigator.clipboard.writeText(String(m.text||""));status.textContent="Reply copied";}catch{status.textContent="Copy is not supported in this browser";}};const saveText=document.createElement("button");saveText.type="button";saveText.textContent="Save as .txt";saveText.onclick=()=>{const blob=new Blob([String(m.text||"")],{type:"text/plain;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="nihal-ai-reply.txt";a.click();URL.revokeObjectURL(url);};actions.append(copy,saveText);d.appendChild(actions)}chat.appendChild(d)});chat.scrollTop=chat.scrollHeight}
+function save(){
+ const snapshot=messages.slice(-100).map(m=>({...m}));
+ try{localStorage.setItem("nihal-chat",JSON.stringify(snapshot))}
+ catch(firstError){
+  try{
+   snapshot.forEach(m=>{if(m.image){m.image=null;m.imageNotSaved=true}});
+   localStorage.setItem("nihal-chat",JSON.stringify(snapshot));
+  }catch(secondError){
+   try{snapshot.forEach(m=>{m.image=null;if(m.role==="assistant")m.imageNotSaved=true});localStorage.setItem("nihal-chat",JSON.stringify(snapshot))}
+   catch(finalError){console.warn("Chat history could not be saved on this device:",finalError)}
+  }
+ }
+ render()
+}
 function fileToBase64(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]);r.onerror=reject;r.readAsDataURL(file)})}
 async function extractDocument(file){
  const name=file.name.toLowerCase();
@@ -411,7 +424,9 @@ document.getElementById("pickFiles").onclick=()=>chooseFile("file");
  selectedFile=picked;const el=document.getElementById("fileName");el.style.display="block";el.textContent="📎 "+picked.name+" · "+(picked.size/1024/1024).toFixed(1)+" MB";
 }));
 async function send(text){
+ if(isSending)return;
  text=(text||input.value).trim();if(!text&&!selectedFile)return;
+ isSending=true;
  const imageEditIntent=Boolean(selectedFile&&selectedFile.type.startsWith("image/")&&/(edit|change|remove|replace|enhance|improve|make|bana|bna|badal|hata|add|background|colour|color|text|logo|design|kar do|bana do|bna do)/i.test(text));
  const autoImageIntent=!imageMode && (imageEditIntent || (/(?:\b(?:make|create|generate|draw|design|need|want)\b|\b(?:bana|banao|banado|bna|bnao|chahiye|bana\s+do|bna\s+do|kar\s+do)\b|बनाओ|बनाना|बना\s*दो)/i.test(text) && /\b(?:image|images|picture|pictures|photo|photos|logo|logos|thumbnail|thumbnails|poster|wallpaper|banner|art|illustration|avatar|dp|profile\s*pic|gaming\s*logo)\b|tasveer|chitra|تصویر/i.test(text)));
  const generateImage=imageMode||autoImageIntent;
@@ -442,10 +457,10 @@ async function send(text){
   const payload=generateImage?{prompt:promptText,attachments}:videoRequest?{url:videoUrlMatch[0]}:{messages:messages.slice(0,-1),prompt:promptText,attachments,search:(searchMode||researchIntent),studyMode,mode:selectedMode};
   const r=await fetch(apiBase+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   const data=await r.json();if(!r.ok)throw new Error(data.error||"Request failed");
-  messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[]});save();status.textContent=generateImage?"Image ready · Nihal AI":(videoRequest?"Video analysis complete":(searchMode?"Research complete · Sources attached":"Ready · Gemini AI"));
+  messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[],notice:data.notice||data.note||"",imageNotSaved:false});save();status.textContent=generateImage?"Image ready · Nihal AI":(videoRequest?"Video analysis complete":(data.provider==="cloudflare-fallback"?"Ready · Backup AI":data.provider==="gemini"?"Ready · Gemini AI":(searchMode?"Research complete · Sources attached":"Ready · Nihal AI")));
   if(speakReplies&&!generateImage)speak(data.reply||"");
  }catch(e){messages.push({role:"assistant",text:"Sorry, "+e.message});save();status.textContent="Something went wrong";}
- finally{if(progressTimer)clearInterval(progressTimer);if(progressNode)progressNode.remove();document.body.classList.remove("ai-thinking");document.getElementById("send").disabled=false;input.focus()}
+ finally{if(progressTimer)clearInterval(progressTimer);if(progressNode)progressNode.remove();document.body.classList.remove("ai-thinking");isSending=false;document.getElementById("send").disabled=false;input.focus()}
 }
 document.getElementById("form").addEventListener("submit",e=>{e.preventDefault();send()});
 const imageModeBtn=document.getElementById("imageMode"),searchModeBtn=document.getElementById("searchMode"),studyModeBtn=document.getElementById("studyMode"),voiceModeBtn=document.getElementById("voiceMode"),speakModeBtn=document.getElementById("speakMode");
