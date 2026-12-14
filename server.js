@@ -116,6 +116,30 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
   }
 }
 
+app.post("/api/tts", async (req, res) => {
+  try {
+    if (!API_KEY()) return res.status(503).json({ error: "Gemini TTS is not configured." });
+    const text = String(req.body?.text || "").trim().slice(0, 7000);
+    if (!text) return res.status(400).json({ error: "Speech text is empty." });
+    const allowedVoices = ["Puck", "Kore", "Charon", "Aoede", "Sulafat", "Zephyr", "Fenrir", "Leda"];
+    const voice = allowedVoices.includes(req.body?.voice) ? req.body.voice : "Puck";
+    const language = /[\\u0900-\\u097f]/.test(text) || /\\b(aur|hai|hain|kya|kaise|kyun|nahi|nahin|haan|bhai|batao|karna|karo|chahiye|mujhe|tum|aap|mera|meri|yeh|woh|mein|me|se|ko|par|acha|achha|theek)\\b/i.test(text) ? "Hindi" : "English";
+    const data = await geminiRequest("gemini-3.8-flash-tts", {
+      contents: [{ role: "user", parts: [{ text, speechMetadata: { style: "Speak naturally like a warm, expressive human conversation. Use clear pronunciation, natural pauses, and a friendly pace. Do not sound robotic." } }] }],
+      generationConfig: {
+        responseModalities: ["AUDIO"],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+      }
+    }, 60000);
+    const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
+    if (!part) throw new Error(data.error?.message || "The voice model returned no audio.");
+    res.json({ audio: part.inlineData.data, mimeType: part.inlineData.mimeType || "audio/pcm;rate=24000", voice, language });
+  } catch (error) {
+    console.error("TTS error:", error.message || "unknown");
+    res.status(error.status || 502).json({ error: error.message || "Voice generation failed." });
+  }
+});
+
 app.post("/api/chat", async (req, res) => {
   try {
     const { messages = [], prompt = "", attachments = [], search = false, studyMode = false, mode = "auto", memoryNotes = "", customInstructions = "" } = req.body || {};
