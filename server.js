@@ -122,7 +122,7 @@ app.post("/api/chat", async (req, res) => {
       if (!file || typeof file.data !== "string" || typeof file.mimeType !== "string") continue;
       const allowed = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
       if (!allowed.includes(file.mimeType)) continue;
-      if (file.data.length > 8_500_000) return res.status(413).json({ error: "Image bahut badi hai. 6 MB se chhoti file upload karein." });
+      if (file.data.length > 11_200_000) return res.status(413).json({ error: "Image bahut badi hai. 8 MB se chhoti file upload karein." });
       currentParts.push({ inlineData: { mimeType: file.mimeType, data: file.data } });
     }
     if (prompt || currentParts.length > 1) contents.push({ role: "user", parts: currentParts });
@@ -260,7 +260,7 @@ async function getYouTubeTranscript(videoId) {
 
 
 async function getExternalYouTubeTranscript(videoId) {
-  const endpoint = "https://api.freetranscriptapi.com/v1/transcript?video_url=" + encodeURIComponent(videoId);
+  const endpoint = "https://api.freetranscriptapi.com/v1/transcript?video_url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + videoId);
   const response = await fetch(endpoint, { headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(20000) });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || "External transcript service unavailable (" + response.status + ").");
@@ -359,7 +359,7 @@ app.post("/api/image", async (req, res) => {
       file && typeof file.data === "string" && ["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)
     ).slice(0, 4);
     for (const file of files) {
-      if (file.data.length > 8_500_000) return res.status(413).json({ error: "Reference image 6 MB se chhoti honi chahiye." });
+      if (file.data.length > 11_200_000) return res.status(413).json({ error: "Reference image 8 MB se chhoti honi chahiye." });
     }
 
     const textPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
