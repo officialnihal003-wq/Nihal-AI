@@ -31,6 +31,31 @@ async function geminiRequest(model, body) {
   return data;
 }
 
+async function understandImagePrompt(userPrompt, hasReferenceImage) {
+  const instruction = [
+    "You are an expert visual art director who converts a user's request into one precise image-generation prompt.",
+    "Understand the user's language, including Hindi and Hinglish. Return only the final image prompt in clear English.",
+    "Preserve every requested subject, object, brand/logo, and exact text. Never omit, rename, translate, misspell, or invent requested text.",
+    "Treat quoted phrases and phrases introduced as 'text', 'name', 'likhna', or 'naam' as exact text that must appear visibly in the image.",
+    "Describe a clear composition and hierarchy: main subject, supporting elements, placement, background, lighting, and visual style.",
+    "Do not add unrelated words, extra characters, random logos, watermarks, signatures, or decorative objects the user did not request.",
+    "If the user requests a specific game character or logo, depict that requested subject/logo clearly rather than replacing it with generic text or unrelated imagery.",
+    "If a reference image is attached, use it as visual guidance and preserve the requested subject; do not describe the attachment as a new unrelated subject.",
+    "Be concise but specific. Do not include explanations, headings, or alternative concepts."
+  ].join(" ");
+  try {
+    const data = await geminiRequest("gemini-3.8-flash", {
+      contents: [{ role: "user", parts: [{ text: instruction + "\\n\\nUser's image request: " + String(userPrompt).slice(0, 5000) + (hasReferenceImage ? "\\nA reference image is attached; use it as visual guidance." : "") }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 700 }
+    });
+    const refined = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
+    return refined || String(userPrompt).slice(0, 5000);
+  } catch (error) {
+    console.error("Image prompt understanding failed:", error.message || "unknown");
+    return String(userPrompt).slice(0, 5000);
+  }
+}
+
 app.post("/api/chat", async (req, res) => {
   try {
     if (!API_KEY()) return res.status(503).json({ error: "Server par Gemini API key configure nahi hai." });
@@ -68,7 +93,12 @@ app.post("/api/image", async (req, res) => {
     const { prompt = "", attachments = [] } = req.body || {};
     if (!String(prompt).trim()) return res.status(400).json({ error: "Image ka description likho." });
 
-    const textPrompt = String(prompt).slice(0, 5000);
+    const rawPrompt = String(prompt).slice(0, 5000);
+    const hasReferenceImage = Array.isArray(attachments) && attachments.some(file =>
+      file && typeof file.data === "string" &&
+      ["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)
+    );
+    const textPrompt = await understandImagePrompt(rawPrompt, hasReferenceImage);
 
     // Prefer Cloudflare Workers AI for image generation when its free-tier credentials are configured.
     // This keeps image generation independent from Gemini's separate image quota.
