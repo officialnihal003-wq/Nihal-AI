@@ -236,12 +236,12 @@ async function getYouTubeTranscript(videoId) {
 }
 
 function getInstagramUrl(input) {
-  try { const u=new URL(input); return /(^|\\.)instagram\\.com$/i.test(u.hostname)&&/^\\/(reel|reels|p|tv)\\//i.test(u.pathname)?u.origin+u.pathname:null; } catch { return null; }
+  try { const u=new URL(input); return /(^|\.)instagram\.com$/i.test(u.hostname)&&/^\/(reel|reels|p|tv)\//i.test(u.pathname)?u.origin+u.pathname:null; } catch { return null; }
 }
 async function getInstagramVideoInfo(url) {
   const r=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36"},signal:AbortSignal.timeout(20000)});
   if(!r.ok) throw new Error("Instagram public Reel access nahi ho paya.");
-  const html=await r.text(), tags=html.match(/<meta\\b[^>]*>/gi)||[];
+  const html=await r.text(), tags=html.match(/<meta\b[^>]*>/gi)||[];
   const meta=(key)=>{for(const t of tags){const p=t.match(/(?:property|name)=["']([^"']+)["']/i)?.[1],c=t.match(/content=["']([^"']*)["']/i)?.[1];if(p?.toLowerCase()===key)return String(c||"").replace(/&amp;/g,"&").replace(/&quot;/g,'"');}return "";};
   return {title:meta("og:title"),description:meta("og:description"),videoUrl:meta("og:video")||meta("og:video:secure_url")||meta("twitter:player:stream")};
 }
@@ -256,10 +256,10 @@ app.post("/api/video",async(req,res)=>{
   if(!id&&!ig)return res.status(400).json({error:"Public YouTube video/Short ya Instagram Reel ka link paste karein."});
   if(!API_KEY())return res.status(503).json({error:"Direct video understanding ke liye Gemini API key configured honi chahiye."});
   let uri,title="",description="",platform;
-  if(id&&/^[\\w-]{11}$/.test(id)){platform="YouTube";uri="https://www.youtube.com/watch?v="+encodeURIComponent(id);}
+  if(id&&/^[\w-]{11}$/.test(id)){platform="YouTube";uri="https://www.youtube.com/watch?v="+encodeURIComponent(id);}
   else if(ig){platform="Instagram";const info=await getInstagramVideoInfo(ig);title=info.title;description=info.description;uri=info.videoUrl;
-   if(!uri||!/^https:\\/\\//i.test(uri))return res.status(422).json({error:"Instagram ne is public Reel ka direct video stream expose nahi kiya. Isliye actual audio/video transcript abhi access nahi ho saka; main fake script nahi banaunga."});
-   const host=new URL(uri).hostname;if(!/(^|\\.)cdninstagram\\.com$|(^|\\.)fbcdn\\.net$/i.test(host))return res.status(422).json({error:"Instagram video stream trusted public media host se nahi mila."});
+   if(!uri||!/^https:\/\//i.test(uri))return res.status(422).json({error:"Instagram ne is public Reel ka direct video stream expose nahi kiya. Isliye actual audio/video transcript abhi access nahi ho saka; main fake script nahi banaunga."});
+   const host=new URL(uri).hostname;if(!/(^|\.)cdninstagram\.com$|(^|\.)fbcdn\.net$/i.test(host))return res.status(422).json({error:"Instagram video stream trusted public media host se nahi mila."});
   }else return res.status(400).json({error:"Valid YouTube link paste karein."});
   try{const reply=await directVideoGemini(uri,title,description,platform);return res.json({reply,title,videoUrl:inputUrl,provider:"gemini-video",platform});}
   catch(e){
