@@ -32,12 +32,12 @@ footer{text-align:center;color:#716987;font-size:11px;padding:8px}
 <div class="suggestions"><button data-prompt="Explain artificial intelligence in simple words">Explain AI simply</button><button data-prompt="Give me 5 creative business ideas">Creative ideas</button><button data-prompt="Help me write a professional email">Write an email</button><button data-prompt="Teach me something interesting">Surprise me</button></div></section><section id="chat" aria-live="polite"></section></main>
 <div class="composer">
 <div id="fileName"></div>
-<form id="form"><input id="file" type="file" hidden accept="image/*,.pdf,.txt,.md,.csv,.json,.docx,.xlsx,.xls"><button class="action" type="button" id="attach" aria-label="Attach file">＋</button><textarea id="prompt" placeholder="Message Nihal AI..." rows="1" required></textarea><button class="action" id="send" aria-label="Send">➤</button></form>
-<div class="tools"><span id="status">AI assistant · Free features</span><span class="toolButtons"><button type="button" id="voice">🎙 Voice input</button><button type="button" id="speak">🔊 Voice reply: Off</button><button type="button" id="clear">Clear chat</button></span></div></div>
+<form id="form"><input id="file" type="file" hidden accept="*/*"><button class="action" type="button" id="attach" aria-label="Attach photo or document">📎</button><textarea id="prompt" placeholder="Message Nihal AI..." rows="1" required></textarea><button class="action" id="send" aria-label="Send">➤</button></form>
+<div class="tools"><span id="status">AI assistant · Free features</span><span class="toolButtons"><button type="button" id="voice">🎙 Start talking</button><button type="button" id="speak">🔊 Voice reply: Off</button><button type="button" id="clear">Clear chat</button></span></div></div>
 <footer>Images and documents are processed for your question. AI can make mistakes; verify important information.</footer></div>
 <script>
 const chat=document.getElementById("chat"),welcome=document.getElementById("welcome"),input=document.getElementById("prompt"),status=document.getElementById("status");
-let messages=[];let selectedFile=null;let speakReplies=false;
+let messages=[];let selectedFile=null;let speakReplies=false;let mediaRecorder=null;let audioChunks=[];let isRecording=false;
 try{messages=JSON.parse(localStorage.getItem("nihal-chat")||"[]")}catch{}
 function render(){chat.innerHTML="";welcome.style.display=messages.length?"none":"block";messages.forEach(m=>{const d=document.createElement("div");d.className="msg "+m.role;d.textContent=m.text;chat.appendChild(d)});chat.scrollTop=chat.scrollHeight}
 function save(){localStorage.setItem("nihal-chat",JSON.stringify(messages.slice(-40)));render()}
@@ -89,7 +89,26 @@ function speak(text){if(!("speechSynthesis"in window)){status.textContent="Voice
 document.getElementById("form").addEventListener("submit",e=>{e.preventDefault();send()});
 document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.prompt)));
 document.getElementById("clear").onclick=()=>{messages=[];localStorage.removeItem("nihal-chat");render()};
-document.getElementById("voice").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){status.textContent="Voice input is not supported in this browser";return}const rec=new SR();rec.lang="hi-IN";rec.onresult=e=>{input.value=e.results[0][0].transcript;input.focus()};rec.onerror=()=>status.textContent="Voice input error";rec.onend=()=>{if(status.textContent==="Listening…")status.textContent="Ready"};rec.start();status.textContent="Listening…"};
+document.getElementById("voice").onclick=async()=>{
+ const btn=document.getElementById("voice");
+ if(isRecording){mediaRecorder.stop();btn.textContent="🎙 Start talking";status.textContent="Processing your voice…";isRecording=false;return}
+ try{
+  if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)throw new Error("Is Android browser mein microphone recording supported nahi hai. Chrome mein app kholkar try karein.");
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const preferred=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t));
+  mediaRecorder=new MediaRecorder(stream,preferred?{mimeType:preferred}:{});
+  audioChunks=[];mediaRecorder.ondataavailable=e=>{if(e.data.size)audioChunks.push(e.data)};
+  mediaRecorder.onstop=async()=>{
+   stream.getTracks().forEach(t=>t.stop());
+   const blob=new Blob(audioChunks,{type:mediaRecorder.mimeType||"audio/webm"});
+   if(!blob.size){status.textContent="Voice record nahi hui. Dobara try karein.";return}
+   if(blob.size>6*1024*1024){status.textContent="Recording 6 MB se badi hai. Chhoti recording karein.";return}
+   const file=new File([blob],"voice-question.webm",{type:blob.type});
+   selectedFile=file;await send("Please listen to my voice message, understand it, and reply naturally in the same language.");
+  };
+  mediaRecorder.start();isRecording=true;btn.textContent="⏹ Stop recording";status.textContent="🔴 Listening… Bolna shuru karein";
+ }catch(e){status.textContent=e.message||"Microphone permission nahi mili."}
+};
 document.getElementById("speak").onclick=()=>{speakReplies=!speakReplies;document.getElementById("speak").textContent="🔊 Voice reply: "+(speakReplies?"On":"Off");if(!speakReplies&&"speechSynthesis"in window)speechSynthesis.cancel()};
 input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
 render();
