@@ -4,7 +4,10 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "source.zip"
+      - "package.json"
+      - "capacitor.config.json"
+      - "server.js"
+      - "public/**"
       - ".github/workflows/build-android.yml"
 
 jobs:
@@ -12,24 +15,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract project source
-        run: |
-          test -f source.zip || { echo "Upload source.zip to the repository root first."; exit 1; }
-          mkdir -p /tmp/nihal-source
-          unzip -q source.zip -d /tmp/nihal-source
-          cp -a /tmp/nihal-source/nihal-ai/. .
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-      - name: Install dependencies and create Android project
-        run: |
-          npm install
-          npx cap add android
-          npx cap sync android
+      - name: Install dependencies
+        run: npm install
+      - name: Create Android project
+        run: npx cap add android
+      - name: Sync Capacitor
+        run: npx cap sync android
       - name: Build debug APK
         run: |
           cd android
