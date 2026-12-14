@@ -68,10 +68,10 @@ async function geminiRequest(model, body) {
 async function understandImagePrompt(userPrompt, hasReferenceImage) {
   const instruction = [
     "You are an expert visual art director who converts a user's request into one precise image-generation prompt.",
-    "Understand the user's language, including Hindi and Hinglish. Return only the final image prompt in clear English.",
+    "Understand image requests written in English, Hindi (Devanagari), and Hinglish (Hindi written in Latin letters). Translate visual instructions internally into clear English for the image model, but preserve all user-requested visible wording exactly in its original language and script. English requested text stays in English; Hindi requested text stays in Devanagari; Hinglish text stays exactly as typed unless the user asks for translation.",
     "Preserve every requested subject, object, brand/logo, and exact text. Never omit, rename, translate, misspell, or invent requested text.",
     "Treat quoted phrases and phrases introduced as 'text', 'name', 'likhna', or 'naam' as exact text that must appear visibly in the image.",
-    "TEXT ACCURACY IS CRITICAL: render every requested text string exactly once, character-for-character. Never repeat a word, syllable, letter, suffix, or abbreviation. Never append extra words or duplicate the final word. For example, if the requested name is 'NIHAL FF', the only permitted name text is exactly 'NIHAL FF'—never 'NIHAL FF FF', 'NIHAL NIHAL FF', or any variation.",
+    "TEXT ACCURACY IS CRITICAL: render every requested text string exactly once, character-for-character, in the exact language and script specified by the user. Never translate a name or requested wording unless explicitly asked. Never repeat a word, syllable, letter, suffix, or abbreviation. Never append extra words or duplicate the final word. For example, if the requested name is 'NIHAL FF', the only permitted name text is exactly 'NIHAL FF'—never 'NIHAL FF FF', 'NIHAL NIHAL FF', or any variation.",
     "Before finalizing the composition, internally check that each requested text string appears once only, with correct spelling and spacing, and that no unintended lettering appears anywhere else. Do not add labels, captions, slogans, signatures, or pseudo-text.",
     "Describe a clear composition and hierarchy: main subject, supporting elements, placement, background, lighting, and visual style.",
     "Create a premium, professionally art-directed result with a strong focal point, deliberate visual hierarchy, polished composition, rich but controlled colour grading, crisp detail, realistic materials and lighting, and refined depth.",
@@ -148,7 +148,7 @@ app.post("/api/chat", async (req, res) => {
       "Be action-oriented: if the user asks to add, update, deploy, send, or change something in this app, use available connected tools when authorized; otherwise clearly state what action is still needed. Never pretend an app feature was changed when only describing it.",
       "Never claim to have searched the web, opened a link, viewed a video, created a file, or completed an action unless the corresponding tool actually did it.",
       "If live/current facts are requested and web search is not available, say so clearly rather than guessing.",
-      "Reply naturally in the user's language and match their level of technical detail.",
+      "Automatically detect the language of the latest user message and reply in that same language: use natural English when the user writes in English, natural Hindi in Devanagari when the user writes in Hindi, and natural Hinglish in Latin letters when the user writes Hinglish. Do not force Hindi/Hinglish on an English-speaking user or English on a Hindi/Hinglish-speaking user. If the user switches language, switch with them. Keep technical terms natural and easy to understand.",
       "Automatically recognize the user's task and choose the right working style without requiring special commands. Support writing, coding, research, analysis, tutoring, planning, brainstorming, summarization, translation, data interpretation, and creative production.",
       "For hooks and short-form content, create strong audience-specific opening hooks, curiosity gaps, retention bridges, natural spoken language, and matching calls to action. Offer several distinct hook angles when useful; never promise virality.",
       "For writing and copywriting, produce polished ready-to-use drafts with an appropriate voice, clear structure, and useful alternatives when the user requests them. For video or social content, include hooks, scripts, captions, titles, descriptions, hashtags or tags, and CTAs when relevant.",
@@ -299,7 +299,7 @@ async function getInstagramVideoInfo(url) {
   return { title: meta("og:title"), description: meta("og:description"), videoUrl: meta("og:video") || meta("og:video:secure_url") || meta("twitter:player:stream") };
 }
 async function directVideoGemini(uri, title, description, platform) {
-  const prompt = "Analyze the actual video, visible scenes and audible speech. Reply in clear Hindi/Hinglish. Give overview, chronological scene-by-scene explanation, spoken transcript or faithful reconstructed script when audible, key points, names/examples, summary and limitations. Never invent unseen visuals or unclear dialogue. Title: " + (title || "Not available") + "\nDescription: " + (description || "Not available") + "\nPlatform: " + platform;
+  const prompt = "Analyze the actual video, visible scenes and audible speech. Detect the language used by the user and reply in that same language (English, Hindi in Devanagari, or Hinglish in Latin letters). Give overview, chronological scene-by-scene explanation, spoken transcript or faithful reconstructed script when audible, key points, names/examples, summary and limitations. Never invent unseen visuals or unclear dialogue. Title: " + (title || "Not available") + "\nDescription: " + (description || "Not available") + "\nPlatform: " + platform;
   const d = await geminiRequest("gemini-3.8-flash", { contents: [{ role: "user", parts: [{ file_data: { file_uri: uri, mime_type: "video/mp4" } }, { text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 6000 } });
   const out = d.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
   if (!out) throw new Error("Gemini video response empty");
@@ -480,7 +480,7 @@ app.post("/api/image", async (req, res) => {
       const combinedError = String(lastError?.message || "") + " " + String(backupError.message || "");
       const isQuotaZero = /quota|limit:\s*0|free.?tier/i.test(combinedError);
       const message = isQuotaZero
-        ? "Image provider ka free quota abhi khatam hai. Quota reset hone ke baad dobara try karein."
+        ? "Image banane wale AI provider ka free quota/usage limit abhi khatam ho gaya hai. Yeh chat ka error nahi hai. Text chat chal sakti hai, lekin image tabhi banegi jab Gemini ya backup image provider ki limit reset ho ya unki available capacity mile."
         : [429, 500, 502, 503, 504].includes(status)
           ? "Image provider abhi busy hai ya limit reach ho gayi hai. Thodi der baad try karein."
           : backupError.message || lastError?.message || "Image generation failed.";
