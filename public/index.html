@@ -428,7 +428,7 @@ async function send(text){
  text=(text||input.value).trim();if(!text&&!selectedFile)return;
  isSending=true;
  const imageEditIntent=Boolean(selectedFile&&selectedFile.type.startsWith("image/")&&/(edit|change|remove|replace|enhance|improve|make|bana|bna|badal|hata|add|background|colour|color|text|logo|design|kar do|bana do|bna do)/i.test(text));
- const autoImageIntent=!imageMode && (imageEditIntent || (/(?:\b(?:make|create|generate|draw|design|need|want)\b|\b(?:bana|banao|banado|bna|bnao|chahiye|bana\s+do|bna\s+do|kar\s+do)\b|बनाओ|बनाना|बना\s*दो)/i.test(text) && /\b(?:image|images|picture|pictures|photo|photos|logo|logos|thumbnail|thumbnails|poster|wallpaper|banner|art|illustration|avatar|dp|profile\s*pic|gaming\s*logo)\b|tasveer|chitra|تصویر/i.test(text)));
+ const imageSubjectIntent=/\b(?:image|images|picture|pictures|photo|photos|logo|logos|thumbnail|thumbnails|poster|wallpaper|banner|art|illustration|avatar|dp|profile\s*pic|gaming\s*logo|character|mascot)\b|tasveer|chitra|تصویر/i.test(text);\n const imageActionIntent=/(?:\\b(?:make|create|generate|draw|design|need|want|combine|merge|add|put|include)\\b|\\b(?:bana|banao|banado|bna|bnao|chahiye|rahe|rakhna|jodo|jod|milao|likho|likhna|add\\s+karo|bana\\s+do|bna\\s+do|kar\\s+do)\\b|बनाओ|बनाना|बना\\s*दो|जोड़ो|डालो)/i.test(text);\n const autoImageIntent=!imageMode && (imageEditIntent || (imageSubjectIntent && imageActionIntent));
  const generateImage=imageMode||autoImageIntent;
  const file=selectedFile;selectedFile=null;document.getElementById("file").value="";document.getElementById("fileName").style.display="none";
  const displayText=(text?text:"Please analyze this attachment.")+(file?"\n📎 "+file.name:"");
