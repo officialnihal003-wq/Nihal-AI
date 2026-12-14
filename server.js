@@ -1,5 +1,6 @@
 const express = require("express");
 const path = require("path");
+const sharp = require("sharp");
 
 const app = express();
 app.use(express.json({ limit: "18mb" }));
@@ -107,11 +108,10 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
 
 app.post("/api/chat", async (req, res) => {
   try {
-    if (!API_KEY()) return res.status(503).json({ error: "Server par Gemini API key configure nahi hai." });
-    const { messages = [], prompt = "", attachments = [], search = false } = req.body || {};
-    const contents = messages.slice(-8).map(m => ({
+    const { messages = [], prompt = "", attachments = [], search = false, studyMode = false } = req.body || {};
+    const contents = messages.slice(-12).map(m => ({
       role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: String(m.text || "").slice(0, 4000) }]
+      parts: [{ text: String(m.text || "").slice(0, 5000) }]
     }));
     const currentParts = [{ text: String(prompt).slice(0, 12000) }];
     for (const file of attachments.slice(0, 3)) {
@@ -123,34 +123,68 @@ app.post("/api/chat", async (req, res) => {
     }
     if (prompt || currentParts.length > 1) contents.push({ role: "user", parts: currentParts });
     if (!contents.length) return res.status(400).json({ error: "Message khaali hai." });
-    const body = { contents, generationConfig: { temperature: 0.7, maxOutputTokens: 2048 } };
+
+    const rules = [
+      "You are Nihal AI, a capable, thoughtful, multimodal assistant.",
+      "Understand natural language, Hindi, Hinglish, typos, shorthand and implied intent. Infer reasonable missing details instead of asking repeated questions.",
+      "Ask at most one short clarifying question only when an essential fact is genuinely missing; otherwise proceed and make sensible assumptions.",
+      "Use conversation history to maintain context and avoid making the user repeat themselves.",
+      "Give accurate, useful, well-structured answers. For coding, provide complete practical solutions. For learning, teach step by step with examples.",
+      "Never claim to have searched the web, opened a link, viewed a video, created a file, or completed an action unless the corresponding tool actually did it.",
+      "If live/current facts are requested and web search is not available, say so clearly rather than guessing.",
+      "Reply naturally in the user's language and match their level of technical detail."
+    ];
+    if (studyMode) rules.push("Study mode is enabled: act as a patient tutor, explain in small steps, use simple examples, and help the learner solve rather than merely dumping an answer.");
+    if (search) rules.push("Web research is enabled. Use Google Search grounding for current facts, verify claims with sources, and distinguish sourced facts from explanation.");
+
+    const body = {
+      systemInstruction: { parts: [{ text: rules.join(" ") }] },
+      contents,
+      generationConfig: { temperature: 0.65, maxOutputTokens: 3072 }
+    };
     if (search) body.tools = [{ googleSearch: {} }];
+
     let data;
-    try {
-      data = await geminiRequest("gemini-3.8-flash", body);
-    } catch (geminiError) {
-      if (!isGeminiQuotaError(geminiError) || attachments.length) throw geminiError;
-      console.warn("Gemini quota reached; switching chat to Cloudflare Workers AI.");
+    if (API_KEY()) {
+      try {
+        data = await geminiRequest("gemini-3.8-flash", body);
+      } catch (geminiError) {
+        if (attachments.length || !CLOUDFLARE_ACCOUNT_ID() || !CLOUDFLARE_API_TOKEN() ||
+            (!isGeminiQuotaError(geminiError) && (geminiError.status || 500) < 500)) throw geminiError;
+        console.warn("Gemini unavailable; switching chat to Cloudflare Workers AI.");
+      }
+    } else if (attachments.length) {
+      return res.status(503).json({ error: "Image understanding ke liye Gemini service abhi available nahi hai." });
+    } else if (!CLOUDFLARE_ACCOUNT_ID() || !CLOUDFLARE_API_TOKEN()) {
+      return res.status(503).json({ error: "AI provider configure nahi hai." });
+    }
+
+    if (!data) {
       const fallbackMessages = [
-        { role: "system", content: "You are Nihal AI, a helpful multilingual assistant. Reply naturally in the user's language, including Hindi/Hinglish when appropriate. Be accurate, clear, and honest. If the user asks for live/current information and web search is unavailable, clearly say you cannot verify live information right now." },
+        { role: "system", content: rules.join(" ") + (search ? " Live web search is unavailable on this backup route; do not invent current facts or fake citations. Clearly disclose this limitation." : "") },
         ...contents.map(item => ({
           role: item.role === "model" ? "assistant" : "user",
-          content: item.parts.map(part => part.text || "").join("\\n")
+          content: item.parts.map(part => part.text || "").join("\n")
         }))
       ];
       const fallbackReply = await cloudflareChat(fallbackMessages);
-      return res.json({ reply: fallbackReply, sources: [], searchQueries: [], provider: "cloudflare-fallback", notice: "Gemini free quota reached; answered using backup AI." });
+      return res.json({
+        reply: fallbackReply, sources: [], searchQueries: [],
+        provider: "cloudflare-fallback",
+        notice: search ? "Backup AI used; live web search could not run for this reply." : undefined
+      });
     }
+
     const candidate = data.candidates?.[0];
     const answer = candidate?.content?.parts?.map(p => p.text || "").join("") || "Koi response nahi mila.";
     const grounding = candidate?.groundingMetadata;
-    const sources = (grounding?.groundingChunks || []).map(x => x.web).filter(x => x?.uri).map(x => ({ title: x.title || x.uri, url: x.uri })).slice(0, 8);
+    const sources = (grounding?.groundingChunks || []).map(x => x.web).filter(x => x?.uri)
+      .map(x => ({ title: x.title || x.uri, url: x.uri })).slice(0, 8);
     res.json({ reply: answer, sources, searchQueries: grounding?.webSearchQueries || [], provider: "gemini" });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message || "Server error." });
   }
 });
-
 
 
 function getYouTubeVideoId(input) {
@@ -199,7 +233,6 @@ async function getYouTubeTranscript(videoId) {
 
 app.post("/api/youtube", async (req, res) => {
   try {
-    if (!API_KEY()) return res.status(503).json({ error: "Server par Gemini API key configure nahi hai." });
     const url = String(req.body?.url || "").trim();
     const videoId = getYouTubeVideoId(url);
     if (!videoId || !/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: "Valid YouTube video link paste karein." });
@@ -218,15 +251,22 @@ app.post("/api/youtube", async (req, res) => {
       "Transcript:\n" + transcript
     ].join("\n\n");
     let reply;
-    try {
-      const data = await geminiRequest("gemini-3.8-flash", {
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.25, maxOutputTokens: 5000 }
-      });
-      reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
-    } catch (geminiError) {
-      if (!isGeminiQuotaError(geminiError)) throw geminiError;
-      console.warn("Gemini quota reached; switching YouTube analysis to Cloudflare Workers AI.");
+    if (API_KEY()) {
+      try {
+        const data = await geminiRequest("gemini-3.8-flash", {
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.25, maxOutputTokens: 5000 }
+        });
+        reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+      } catch (geminiError) {
+        if (!isGeminiQuotaError(geminiError) || !CLOUDFLARE_ACCOUNT_ID() || !CLOUDFLARE_API_TOKEN()) throw geminiError;
+        console.warn("Gemini quota reached; switching YouTube analysis to Cloudflare Workers AI.");
+        reply = await cloudflareChat([
+          { role: "system", content: "You are a precise YouTube video research assistant. Analyze only supplied video metadata and caption transcript. Do not invent details or claim to have watched visuals. Reply in clear Hindi/Hinglish if transcript is mixed. Include overview, detailed explanation, key points, practical takeaways, reconstructed script, summary, and limitations." },
+          { role: "user", content: prompt }
+        ]);
+      }
+    } else {
       reply = await cloudflareChat([
         { role: "system", content: "You are a precise YouTube video research assistant. Analyze only supplied video metadata and caption transcript. Do not invent details or claim to have watched visuals. Reply in clear Hindi/Hinglish if transcript is mixed. Include overview, detailed explanation, key points, practical takeaways, reconstructed script, summary, and limitations." },
         { role: "user", content: prompt }
@@ -242,96 +282,121 @@ app.post("/api/youtube", async (req, res) => {
 
 app.post("/api/image", async (req, res) => {
   try {
-    if (!API_KEY() && !(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())) return res.status(503).json({ error: "Image generation ke liye Cloudflare AI ya Gemini credentials configure nahi hain." });
+    if (!API_KEY() && !(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())) {
+      return res.status(503).json({ error: "Image generation ke liye AI provider configure nahi hai." });
+    }
     const { prompt = "", attachments = [] } = req.body || {};
     if (!String(prompt).trim()) return res.status(400).json({ error: "Image ka description likho." });
 
     const rawPrompt = String(prompt).slice(0, 5000);
-    const hasReferenceImage = Array.isArray(attachments) && attachments.some(file =>
-      file && typeof file.data === "string" &&
-      ["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)
-    );
-    // Automatically art-direct the request in one pass. Missing creative details are chosen
-    // by the AI; the user is never interrupted with avoidable clarification questions.
-    let textPrompt = await understandImagePrompt(rawPrompt, hasReferenceImage);
+    const files = (Array.isArray(attachments) ? attachments : []).filter(file =>
+      file && typeof file.data === "string" && ["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)
+    ).slice(0, 4);
+    for (const file of files) {
+      if (file.data.length > 8_500_000) return res.status(413).json({ error: "Reference image 6 MB se chhoti honi chahiye." });
+    }
 
-    // Prefer Cloudflare Workers AI for image generation when its credentials are configured.
-    // This keeps image generation independent from Gemini's separate image quota.
+    const textPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
+    const lowerPrompt = rawPrompt.toLowerCase();
+    let width = 1024, height = 1024;
+    if (/(thumbnail|banner|cover|landscape|youtube header|channel art|wallpaper)/i.test(lowerPrompt)) {
+      width = 1280; height = 720;
+    } else if (/(story|reel|shorts|portrait|poster|vertical|instagram story)/i.test(lowerPrompt)) {
+      width = 768; height = 1280;
+    }
+
     if (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
       try {
+        const form = new FormData();
+        form.append("prompt", textPrompt);
+        form.append("width", String(width));
+        form.append("height", String(height));
+        form.append("guidance", "4");
+        for (let i = 0; i < files.length; i++) {
+          const source = Buffer.from(files[i].data, "base64");
+          const resized = await sharp(source).rotate()
+            .resize(512, 512, { fit: "inside", withoutEnlargement: true })
+            .jpeg({ quality: 88 }).toBuffer();
+          form.append("input_image_" + i, new Blob([resized], { type: "image/jpeg" }), "reference-" + i + ".jpg");
+        }
+
         const cfResponse = await fetch(
           "https://api.cloudflare.com/client/v4/accounts/" +
             encodeURIComponent(CLOUDFLARE_ACCOUNT_ID()) +
-            "/ai/run/@cf/black-forest-labs/flux-1-schnell",
+            "/ai/run/@cf/black-forest-labs/flux-2-klein-9b",
           {
             method: "POST",
-            headers: {
-              "Authorization": "Bearer " + CLOUDFLARE_API_TOKEN(),
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ prompt: textPrompt }),
-            signal: AbortSignal.timeout(180000)
+            headers: { "Authorization": "Bearer " + CLOUDFLARE_API_TOKEN() },
+            body: form,
+            signal: AbortSignal.timeout(240000)
           }
         );
         const cfData = await cfResponse.json();
         if (!cfResponse.ok || cfData.success === false) {
-          const cfError = new Error(
-            cfData.errors?.map(item => item.message).join("; ") ||
-            cfData.error || "Cloudflare image generation failed."
-          );
+          const cfError = new Error(cfData.errors?.map(item => item.message).join("; ") ||
+            cfData.error || "Cloudflare FLUX.2 image generation failed.");
           cfError.status = cfResponse.status;
           throw cfError;
         }
         const imageData = cfData.result?.image;
-        if (!imageData) throw new Error("Cloudflare ne image return nahi ki.");
-        return res.json({ reply: "Image ready hai!", image: imageData, mimeType: "image/jpeg" });
+        if (!imageData) throw new Error("Cloudflare FLUX.2 ne image return nahi ki.");
+        return res.json({ reply: "Image ready hai!", image: imageData, mimeType: "image/png", provider: "flux-2-klein-9b" });
       } catch (cfError) {
-        console.error("Cloudflare image generation failed:", JSON.stringify({
-          status: cfError.status || null,
-          error: cfError.message || "unknown"
+        console.error("Cloudflare FLUX.2 image generation failed:", JSON.stringify({
+          status: cfError.status || null, error: cfError.message || "unknown"
         }));
-        // Keep the existing Gemini path as a fallback if Cloudflare is temporarily unavailable.
+        if (!files.length) {
+          try {
+            const quickResponse = await fetch(
+              "https://api.cloudflare.com/client/v4/accounts/" +
+                encodeURIComponent(CLOUDFLARE_ACCOUNT_ID()) +
+                "/ai/run/@cf/black-forest-labs/flux-1-schnell",
+              {
+                method: "POST",
+                headers: { "Authorization": "Bearer " + CLOUDFLARE_API_TOKEN(), "Content-Type": "application/json" },
+                body: JSON.stringify({ prompt: textPrompt }),
+                signal: AbortSignal.timeout(180000)
+              }
+            );
+            const quickData = await quickResponse.json();
+            if (!quickResponse.ok || quickData.success === false || !quickData.result?.image) {
+              throw new Error(quickData.errors?.map(item => item.message).join("; ") || "FLUX.1 Schnell backup failed.");
+            }
+            return res.json({ reply: "Image ready hai!", image: quickData.result.image, mimeType: "image/png", provider: "flux-1-schnell-backup" });
+          } catch (quickError) {
+            console.error("Cloudflare Schnell backup failed:", quickError.message || "unknown");
+          }
+        }
       }
     }
 
-    if (!API_KEY()) return res.status(502).json({ error: "Cloudflare image service abhi image nahi bana paaya. Gemini backup key available nahi hai; thodi der baad dobara try karein." });
-
-    const files = attachments.slice(0, 1).filter(file =>
-      file && typeof file.data === "string" &&
-      ["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)
-    );
-    if (files[0]?.data.length > 8_500_000) {
-      return res.status(413).json({ error: "Image 6 MB se chhoti honi chahiye." });
+    if (!API_KEY()) {
+      return res.status(502).json({ error: files.length
+        ? "Reference-image model abhi unavailable hai. Aapki original image ko ignore karke doosri image nahi banayi; thodi der baad try karein."
+        : "Image provider abhi busy hai. Thodi der baad dobara try karein." });
     }
 
     const input = [{ type: "text", text: textPrompt }];
     if (files[0]) input.push({ type: "image", mime_type: files[0].mimeType, data: files[0].data });
-
     let lastError;
-    // Retry the fast image model once for temporary provider overload.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY() },
           body: JSON.stringify({
-            model: "gemini-3.1-flash-image",
-            input,
-            response_format: { type: "image", mime_type: "image/png", aspect_ratio: "1:1", image_size: "1K" }
+            model: "gemini-3.1-flash-image", input,
+            response_format: { type: "image", mime_type: "image/png", aspect_ratio: width > height ? "16:9" : height > width ? "9:16" : "1:1", image_size: "1K" }
           }),
           signal: AbortSignal.timeout(180000)
         });
         const data = await response.json();
         if (!response.ok) {
           const error = new Error(data.error?.message || data.message || "Gemini image request failed.");
-          error.status = response.status;
-          throw error;
+          error.status = response.status; throw error;
         }
-        const generated = data.output_image ||
-          data.steps?.flatMap(step => step.content || []).find(part => part.type === "image" && part.data);
-        if (generated?.data) {
-          return res.json({ reply: "Image ready hai!", image: generated.data, mimeType: generated.mime_type || "image/png" });
-        }
+        const generated = data.output_image || data.steps?.flatMap(step => step.content || []).find(part => part.type === "image" && part.data);
+        if (generated?.data) return res.json({ reply: "Image ready hai!", image: generated.data, mimeType: generated.mime_type || "image/png", provider: "gemini-image" });
         throw new Error("Gemini ne image return nahi ki.");
       } catch (error) {
         lastError = error;
@@ -340,36 +405,28 @@ app.post("/api/image", async (req, res) => {
       }
     }
 
-    // Backup image model/API path if Nano Banana 2 is temporarily overloaded.
     try {
       const parts = [{ text: textPrompt }];
       if (files[0]) parts.push({ inlineData: { mimeType: files[0].mimeType, data: files[0].data } });
       const backup = await geminiRequest("gemini-3-pro-image", {
         contents: [{ role: "user", parts }],
-        generationConfig: {
-          responseModalities: ["IMAGE"],
-          imageConfig: { aspectRatio: "1:1", imageSize: "1K" }
-        }
+        generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: width > height ? "16:9" : height > width ? "9:16" : "1:1", imageSize: "1K" } }
       });
       const imagePart = backup.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data);
-      if (imagePart?.inlineData?.data) {
-        return res.json({ reply: "Image ready hai!", image: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png" });
-      }
+      if (imagePart?.inlineData?.data) return res.json({ reply: "Image ready hai!", image: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png", provider: "gemini-image-backup" });
       throw new Error("Backup model ne image return nahi ki.");
     } catch (backupError) {
       console.error("Image generation failed:", JSON.stringify({
-        primaryStatus: lastError?.status || null,
-        primaryError: lastError?.message || "unknown",
-        backupStatus: backupError.status || null,
-        backupError: backupError.message || "unknown"
+        primaryStatus: lastError?.status || null, primaryError: lastError?.message || "unknown",
+        backupStatus: backupError.status || null, backupError: backupError.message || "unknown"
       }));
       const status = backupError.status || lastError?.status || 502;
       const combinedError = String(lastError?.message || "") + " " + String(backupError.message || "");
-      const isQuotaZero = /quota|limit:\\s*0|free.?tier/i.test(combinedError);
+      const isQuotaZero = /quota|limit:\s*0|free.?tier/i.test(combinedError);
       const message = isQuotaZero
-        ? "Google ke free image models ka quota abhi 0 hai. Free image generation ke liye Cloudflare setup pending hai."
+        ? "Image provider ka free quota abhi khatam hai. Quota reset hone ke baad dobara try karein."
         : [429, 500, 502, 503, 504].includes(status)
-          ? "Image provider abhi busy hai ya free limit reach ho gayi hai. Thodi der baad try karein."
+          ? "Image provider abhi busy hai ya limit reach ho gayi hai. Thodi der baad try karein."
           : backupError.message || lastError?.message || "Image generation failed.";
       return res.status(status).json({ error: message });
     }
