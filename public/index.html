@@ -382,7 +382,20 @@ const makeId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 try{const raw=JSON.parse(localStorage.getItem("nihal-workspace")||"null");if(raw&&Array.isArray(raw.chats)){chatSessions=raw.chats.filter(x=>x&&typeof x==="object");activeChatId=raw.activeChatId||"";}else{const legacy=JSON.parse(localStorage.getItem("nihal-chat")||"[]");chatSessions=[{id:makeId(),title:"Previous chat",project:"",updated:Date.now(),messages:Array.isArray(legacy)?legacy:[]}];activeChatId=chatSessions[0].id;}}catch{chatSessions=[]}
 if(!chatSessions.length){chatSessions=[{id:makeId(),title:"New chat",project:"",updated:Date.now(),messages:[]}];activeChatId=chatSessions[0].id}
 let activeSession=chatSessions.find(x=>x.id===activeChatId)||chatSessions[0];activeChatId=activeSession.id;messages=Array.isArray(activeSession.messages)?activeSession.messages:[];activeProject=activeSession.project||"";
-function persistWorkspace(){try{localStorage.setItem("nihal-workspace",JSON.stringify({activeChatId,chats:chatSessions.slice(-80)}))}catch(e){status.textContent="Device storage full; older images may not be saved."}}
+function persistWorkspace(){
+ const payload=()=>JSON.stringify({activeChatId,chats:chatSessions.slice(-80)});
+ try{localStorage.setItem("nihal-workspace",payload())}
+ catch(first){
+  chatSessions.slice(0,-5).forEach(s=>(s.messages||[]).forEach(m=>{if(m.image){m.image=null;m.imageNotSaved=true}}));
+  try{localStorage.setItem("nihal-workspace",payload())}
+  catch(second){
+   chatSessions=chatSessions.slice(-25);chatSessions.forEach(s=>{s.messages=(s.messages||[]).slice(-35);s.messages.forEach(m=>{if(m.image){m.image=null;m.imageNotSaved=true}})});
+   if(!chatSessions.some(s=>s.id===activeChatId)){activeSession=chatSessions[chatSessions.length-1];activeChatId=activeSession.id;messages=activeSession.messages||[]}
+   try{localStorage.setItem("nihal-workspace",payload());status.textContent="Storage optimized: older chat images were cleared, text history kept."}
+   catch(finalError){status.textContent="Device storage is full; clear some browser storage to save more chats."}
+  }
+ }
+}
 function renderChatLibrary(){
  const library=document.getElementById("chatLibrary"),search=(document.getElementById("chatSearch")?.value||"").toLowerCase(),project=document.getElementById("projectFilter")?.value||"";if(!library)return;library.innerHTML="";
  const projects=[...new Set(chatSessions.map(x=>x.project).filter(Boolean))].sort(),filter=document.getElementById("projectFilter");
