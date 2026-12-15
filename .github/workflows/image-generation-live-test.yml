@@ -16,6 +16,8 @@ jobs:
           python-version: '3.12'
       - name: Install image inspection dependency
         run: python -m pip install --disable-pip-version-check Pillow
+      - name: Allow the Render deployment to finish
+        run: sleep 75
       - name: Generate and inspect YouTube thumbnail through production API
         env:
           IMAGE_API_URL: https://nihal-ai-node.onrender.com/api/image
