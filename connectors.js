@@ -256,10 +256,14 @@ async function executePending(req, res) {
 const connectorFunctionDeclarations = [
   { name: "list_github_repositories", description: "List repositories available to the connected GitHub account.", parameters: { type: "OBJECT", properties: {}, required: [] } },
   { name: "get_youtube_channel", description: "Get the connected YouTube channel profile and statistics.", parameters: { type: "OBJECT", properties: {}, required: [] } },
+  { name: "list_youtube_videos", description: "List recent uploads from the connected YouTube channel with views and links.", parameters: { type: "OBJECT", properties: { limit: { type: "INTEGER", description: "Number of videos, maximum 20." } }, required: [] } },
   { name: "search_google_drive", description: "Search files in the connected Google Drive by name.", parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "Words in the file name to search for." } }, required: ["query"] } },
+  { name: "read_google_drive_text_file", description: "Read a text file or export a Google Doc as plain text using its Drive file ID.", parameters: { type: "OBJECT", properties: { fileId: { type: "STRING" } }, required: ["fileId"] } },
   { name: "list_google_calendar_events", description: "List upcoming events in the connected primary Google Calendar.", parameters: { type: "OBJECT", properties: {}, required: [] } },
   { name: "list_gmail_messages", description: "List recent messages in the connected Gmail inbox.", parameters: { type: "OBJECT", properties: {}, required: [] } },
+  { name: "read_gmail_message", description: "Read the subject, sender and body of a Gmail message by its message ID.", parameters: { type: "OBJECT", properties: { messageId: { type: "STRING" } }, required: ["messageId"] } },
   { name: "get_instagram_account", description: "Get the connected Instagram professional account profile.", parameters: { type: "OBJECT", properties: {}, required: [] } },
+  { name: "list_instagram_media", description: "List recent posts and reels from the connected Instagram professional account.", parameters: { type: "OBJECT", properties: { limit: { type: "INTEGER" } }, required: [] } },
 
   { name: "prepare_github_file_change", description: "Prepare but do NOT yet commit a file change to an authorized GitHub repository. Always show the exact file path, branch, commit message and content summary; ask the user to reply CONFIRM before execution.", parameters: { type: "OBJECT", properties: { owner: { type: "STRING" }, repo: { type: "STRING" }, path: { type: "STRING" }, branch: { type: "STRING" }, message: { type: "STRING" }, content: { type: "STRING" } }, required: ["owner", "repo", "path", "branch", "message", "content"] } },
   { name: "prepare_gmail_send", description: "Prepare a Gmail message but do NOT send it yet. Show recipient, subject and body preview; require explicit CONFIRM in a later user message.", parameters: { type: "OBJECT", properties: { to: { type: "STRING" }, subject: { type: "STRING" }, body: { type: "STRING" } }, required: ["to", "subject", "body"] } },
@@ -307,6 +311,17 @@ async function runConnectorTool(req, name, args = {}, res, allowConfirmation = f
     const d = await jsonFetch("https://api.github.com/user/repos?sort=updated&per_page=30", { headers: { Authorization: "Bearer " + t.accessToken, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
     return { repositories: d.map(x => ({ name: x.full_name, private: x.private, url: x.html_url, defaultBranch: x.default_branch })) };
   }
+  if (name === "list_youtube_videos") {
+    const a = await googleAccess(req), channel = await jsonFetch("https://youtube.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true", { headers: { Authorization: "Bearer " + a } });
+    const uploads = channel.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    if (!uploads) return { videos: [] };
+    const limit = Math.max(1, Math.min(20, Number(args.limit) || 10));
+    const playlist = await jsonFetch("https://youtube.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails&playlistId=" + encodeURIComponent(uploads) + "&maxResults=" + limit, { headers: { Authorization: "Bearer " + a } });
+    const ids = (playlist.items || []).map(x => x.contentDetails?.videoId).filter(Boolean);
+    let stats = {};
+    if (ids.length) { const v = await jsonFetch("https://youtube.googleapis.com/youtube/v3/videos?part=statistics&id=" + ids.join(","), { headers: { Authorization: "Bearer " + a } }); stats = Object.fromEntries((v.items || []).map(x => [x.id, x.statistics])); }
+    return { videos: (playlist.items || []).map(x => ({ id: x.contentDetails?.videoId, title: x.snippet?.title, publishedAt: x.contentDetails?.videoPublishedAt, url: "https://youtu.be/" + x.contentDetails?.videoId, statistics: stats[x.contentDetails?.videoId] || {} })) };
+  }
   if (name === "get_youtube_channel") {
     const a = await googleAccess(req);
     const d = await jsonFetch("https://youtube.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true", { headers: { Authorization: "Bearer " + a } });
@@ -317,6 +332,18 @@ async function runConnectorTool(req, name, args = {}, res, allowConfirmation = f
     const query = q ? "name contains '" + q.replace(/'/g, "\\'") + "' and trashed=false" : "trashed=false";
     const d = await jsonFetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q: query, pageSize: "20", fields: "files(id,name,mimeType,modifiedTime,webViewLink)" }), { headers: { Authorization: "Bearer " + a } });
     return { files: d.files || [] };
+  }
+  if (name === "read_google_drive_text_file") {
+    const a = await googleAccess(req), id = String(args.fileId || "").trim();
+    if (!/^[A-Za-z0-9_-]{10,}$/.test(id)) throw new Error("Invalid Google Drive file ID.");
+    const meta = await jsonFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType", { headers: { Authorization: "Bearer " + a } });
+    let url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?alt=media";
+    if (meta.mimeType === "application/vnd.google-apps.document") url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "/export?mimeType=text/plain";
+    const response = await fetch(url, { headers: { Authorization: "Bearer " + a }, signal: AbortSignal.timeout(25000) });
+    if (!response.ok) throw new Error("Drive file could not be downloaded or exported.");
+    const text = (await response.text()).slice(0, 16000);
+    if (/^application\\/vnd\\.google-apps\\./.test(meta.mimeType)) throw new Error("This Google file type is not supported for text reading yet.");
+    return { name: meta.name, mimeType: meta.mimeType, text };
   }
   if (name === "list_google_calendar_events") {
     const a = await googleAccess(req);
@@ -334,10 +361,31 @@ async function runConnectorTool(req, name, args = {}, res, allowConfirmation = f
     }
     return { messages };
   }
+  if (name === "read_gmail_message") {
+    const a = await googleAccess(req), id = String(args.messageId || "").trim();
+    if (!id) throw new Error("Gmail message ID is required.");
+    const m = await jsonFetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(id) + "?format=full", { headers: { Authorization: "Bearer " + a } });
+    const headers = Object.fromEntries((m.payload?.headers || []).map(x => [x.name.toLowerCase(), x.value]));
+    function decodeParts(part) {
+      let out = "";
+      if (part.body?.data) out += Buffer.from(part.body.data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+      for (const child of part.parts || []) out += decodeParts(child);
+      return out;
+    }
+    const body = decodeParts(m.payload || {}).slice(0, 12000);
+    return { id: m.id, subject: headers.subject || "", from: headers.from || "", date: headers.date || "", snippet: m.snippet, body };
+  }
   if (name === "get_instagram_account") {
     const t = tokenFor(req, "instagram");
     if (!t?.accessToken) return { connected: false, message: "Instagram is not connected yet." };
     return { account: await jsonFetch("https://graph.instagram.com/me?fields=id,username,account_type,media_count", { headers: { Authorization: "Bearer " + t.accessToken } }) };
+  }
+  if (name === "list_instagram_media") {
+    const t = tokenFor(req, "instagram");
+    if (!t?.accessToken) throw new Error("Connect Instagram first.");
+    const limit = Math.max(1, Math.min(20, Number(args.limit) || 10));
+    const d = await jsonFetch("https://graph.instagram.com/me/media?" + new URLSearchParams({ fields: "id,caption,media_type,permalink,timestamp,thumbnail_url,media_url", limit: String(limit) }), { headers: { Authorization: "Bearer " + t.accessToken } });
+    return { media: d.data || [] };
   }
   return { error: "Unknown connector action." };
 }
