@@ -833,6 +833,43 @@ async function generatePollinationsImage(prompt, width, height, negativePrompt =
   return { image: bytes.toString("base64"), mimeType: contentType.split(";")[0] || "image/jpeg" };
 }
 
+
+async function generateGrexLabsImage(prompt, width, height, referenceFiles = []) {
+  const body = {
+    prompt: String(prompt).slice(0, 5000),
+    n: 1,
+    size: width > height ? "1536x1024" : height > width ? "1024x1536" : "1024x1024",
+    response_format: "b64_json"
+  };
+  if (referenceFiles[0]?.data) body.image_b64 = referenceFiles[0].data;
+  const response = await fetch("https://www.grexlabs.in/api/v1/images/generations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(150000)
+  });
+  let data = {};
+  try { data = await response.json(); } catch (_) {}
+  if (!response.ok) {
+    const error = new Error(data.error?.message || data.message || "GrexLabs image API returned HTTP " + response.status + ".");
+    error.status = response.status;
+    throw error;
+  }
+  const item = data.data?.[0] || data.images?.[0] || data;
+  if (typeof item?.b64_json === "string" && item.b64_json.length > 1000) {
+    return { image: item.b64_json, mimeType: "image/png" };
+  }
+  const imageUrl = item?.url || item?.image_url;
+  if (typeof imageUrl === "string" && /^https:\/\//i.test(imageUrl)) {
+    const imageResponse = await fetch(imageUrl, { signal: AbortSignal.timeout(30000) });
+    if (!imageResponse.ok) throw new Error("GrexLabs image download failed (HTTP " + imageResponse.status + ").");
+    const bytes = Buffer.from(await imageResponse.arrayBuffer());
+    if (!bytes.length || bytes.length > 15 * 1024 * 1024) throw new Error("GrexLabs image size is invalid.");
+    return { image: bytes.toString("base64"), mimeType: imageResponse.headers.get("content-type") || "image/png" };
+  }
+  throw new Error("GrexLabs response contained no usable image.");
+}
+
 async function generateHordeImage(prompt, width, height, negativePrompt = "") {
   const payload = {
     prompt: String(prompt).slice(0, 4000) + (negativePrompt ? " ### " + negativePrompt : ""),
@@ -995,6 +1032,17 @@ app.post("/api/image", async (req, res) => {
       width = 1280; height = 720;
     } else if (/(story|reel|shorts|portrait|poster|vertical|instagram story)/i.test(lowerPrompt)) {
       width = 768; height = 1280;
+    }
+
+    // GrexLabs keyless image gateway: free anonymous tier, capped at 100 requests/day/IP.
+    // Treat it as a best-effort provider and fall through to existing providers on any failure.
+    if (!files.length) {
+      try {
+        const freeResult = await generateGrexLabsImage(textPrompt, width, height);
+        return await sendImage({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "grexlabs-free" });
+      } catch (grexError) {
+        console.error("GrexLabs free image provider failed:", grexError.message || "unknown");
+      }
     }
 
     // Prefer Gemini image models for detailed composition and text fidelity.
