@@ -1055,7 +1055,7 @@ app.post("/api/image", async (req, res) => {
     }
     // Respect explicit aspect-ratio requests even when the prompt does not contain a format keyword.
     const ratioMatch = rawPrompt.match(/(?:aspect\s*ratio\s*)?(16\s*:\s*9|9\s*:\s*16|1\s*:\s*1)/i);
-    if (ratioMatch && !/(logo|avatar|profile\\s*picture|\\bdp\\b)/i.test(lowerPrompt)) {
+    if (ratioMatch && !/(logo|avatar|profile\s*picture|\bdp\b)/i.test(lowerPrompt)) {
       const ratio = ratioMatch[1].replace(/\s/g, "");
       if (ratio === "16:9") { width = 1280; height = 720; }
       else if (ratio === "9:16") { width = 720; height = 1280; }
