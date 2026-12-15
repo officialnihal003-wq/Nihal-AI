@@ -735,7 +735,7 @@ async function generatePollinationsImage(prompt, width, height, negativePrompt =
     width: String(width), height: String(height),
     // zimage was live-tested against the free FLUX alias: it respected the
     // no-human constraint better; FLUX returned a random face and then HTTP 402.
-    model: "zimage", nologo: "true", enhance: "false", guidance_scale: "9", seed: String(Date.now()),
+    model: "zimage", nologo: "true", enhance: "false", guidance_scale: "9", seed: String(Date.now() % 2147483647),
     ...(negativePrompt ? { negative_prompt: negativePrompt } : {})
   });
   const endpoint = "https://image.pollinations.ai/prompt/" +
@@ -745,7 +745,9 @@ async function generatePollinationsImage(prompt, width, height, negativePrompt =
     signal: AbortSignal.timeout(120000)
   });
   if (!response.ok) {
-    const error = new Error("Pollinations free image service returned HTTP " + response.status + ".");
+    let detail = "";
+    try { detail = (await response.text()).slice(0, 500); } catch (_) {}
+    const error = new Error("Pollinations free image service returned HTTP " + response.status + (detail ? ": " + detail : "."));
     error.status = response.status;
     throw error;
   }
