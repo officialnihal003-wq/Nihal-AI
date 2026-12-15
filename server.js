@@ -251,7 +251,8 @@ app.post("/api/chat", async (req, res) => {
       const responses = [];
       for (const part of calls) {
         let result;
-        try { result = await runConnectorTool(req, part.functionCall.name, part.functionCall.args || {}); }
+        try { const explicitConfirm = /^(?:confirm|confirmed|yes(?:,?\s+(?:send|publish|post|create|commit|update|proceed))?|go ahead|do it|haan(?:\s+(?:bhej|publish|post|create|commit|kar|karo))?|kar do|bhej do|publish kar do|commit kar do)[.!\s]*$/i.test(String(prompt || "").trim());
+          result = await runConnectorTool(req, part.functionCall.name, part.functionCall.args || {}, res, explicitConfirm); }
         catch (toolError) { result = { error: toolError.message || "Connected app request failed." }; }
         responses.push({ functionResponse: { name: part.functionCall.name, response: { result } } });
       }
