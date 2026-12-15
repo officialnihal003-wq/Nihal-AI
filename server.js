@@ -1027,17 +1027,23 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
       } else {
         const background = await sharp(sourceBuffer)
           .rotate()
-          .resize(outputWidth, outputHeight, { fit: "cover", position: sharp.strategy.attention })
-          .blur(28)
-          .modulate({ brightness: 0.48, saturation: 0.82 })
+          .resize(outputWidth, outputHeight, { fit: "cover", position: "centre" })
+          .blur(30)
+          .modulate({ brightness: 0.42, saturation: 0.78 })
           .png()
           .toBuffer();
         const foreground = await sharp(sourceBuffer)
           .rotate()
-          .resize(outputWidth, outputHeight, { fit: "contain", background: { r: 4, g: 3, b: 12, alpha: 1 } })
+          .resize(outputWidth, outputHeight, { fit: "contain", background: { r: 4, g: 3, b: 12, alpha: 0 } })
           .png()
           .toBuffer();
-        imagePipeline = sharp(background).composite([{ input: foreground, gravity: "centre" }]);
+        // Explicit create() canvas guarantees the encoded file has the exact requested pixel dimensions.
+        imagePipeline = sharp({
+          create: {
+            width: outputWidth, height: outputHeight, channels: 4,
+            background: { r: 4, g: 3, b: 12, alpha: 1 }
+          }
+        }).composite([{ input: background, left: 0, top: 0 }, { input: foreground, gravity: "centre" }]);
       }
       const headline = extractAdCopy(rawPrompt, "Headline text");
       const supporting = extractAdCopy(rawPrompt, "Supporting text");
@@ -1055,6 +1061,16 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
         imagePipeline = imagePipeline.composite([{ input: overlay }]);
       }
       const imageBuffer = await imagePipeline.png({ compressionLevel: 8 }).toBuffer();
+      const finalMeta = await sharp(imageBuffer).metadata();
+      if (finalMeta.width !== outputWidth || finalMeta.height !== outputHeight) {
+        throw new Error("Output dimension verification failed: expected " + outputWidth + "x" + outputHeight + ", received " + finalMeta.width + "x" + finalMeta.height);
+      }
+      console.info("IMAGE_OUTPUT_VERIFIED", JSON.stringify({
+        provider: payload.provider || "unknown",
+        source: (sourceMeta.width || "?") + "x" + (sourceMeta.height || "?"),
+        output: finalMeta.width + "x" + finalMeta.height,
+        ratio: (finalMeta.width / finalMeta.height).toFixed(4)
+      }));
       return res.json({
         ...payload,
         image: imageBuffer.toString("base64"),
@@ -1065,6 +1081,7 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
       });
     } catch (error) {
       console.error("Image aspect-ratio post-processing failed:", error.message || "unknown");
+      return res.status(502).json({ error: "Image bani, lekin requested dimensions verify nahi ho paaye. Square image ko galti se final bolkar nahi bheja gaya. Dobara try karein." });
     }
   }
   return res.json(payload);
