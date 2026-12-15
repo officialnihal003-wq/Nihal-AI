@@ -875,12 +875,12 @@ async function send(text){
  if(isSending)return;
  text=(text||input.value).trim();if(!text&&!selectedFile)return;
  isSending=true;
- const imageSubjectIntent=/\b(?:image|images|picture|pictures|photo|photos|pic|pics|logo|logos|thumbnail|thumbnails|poster|wallpaper|banner|artwork|art|illustration|avatar|dp|profile\s*pic|gaming\s*logo|character|mascot|channel\\s*(?:art|banner|logo|branding|profile|icon)|tasveer|chitra)\b|तस्वीर|चित्र|फोटो|इमेज|تصویر/i.test(text);
+ const imageSubjectIntent=/\b(?:image|images|picture|pictures|photo|photos|pic|pics|logo|logos|thumbnail|thumbnails|poster|wallpaper|banner|artwork|art|illustration|avatar|dp|profile\s*pic|gaming\s*logo|character|mascot|channel\s*(?:art|banner|logo|branding|profile|icon)|tasveer|chitra)\b|तस्वीर|चित्र|फोटो|इमेज|تصویر/i.test(text);
  const imageActionIntent=/(?:\b(?:make|create|generate|draw|design|render|produce|build|need|want|give\s+me|show\s+me)\b|\b(?:bana|banaa|banao|banado|banaao|bna|bnaa|bnao|bana\s+do|bna\s+do|bana\s+de|bna\s+de|bana\s+dena|bna\s+dena|banake\s+do|bana\s+kar\s+do|taiyar\s+karo|chahiye|kar\s+do|dikhao)\b|बनाओ|बनाना|बना\s*दो|बना\s*दीजिए|तैयार\s*करो|बना\s*कर\s*दो)/i.test(text);
  const imageInfoIntent=/(?:\b(?:what\s+is|what\s+does|describe|explain|analy[sz]e|identify|recognize|review|rate|translate|caption|summari[sz]e|how\s+to|why|which|meaning\s+of)\b|kya\s+hai|kaisa\s+hai|samjhao|batao|pehchano|describe\s+karo)/i.test(text);
  const shortImageCommand=imageSubjectIntent && text.trim().split(/\s+/).length<=3 && !imageInfoIntent;
  const imageEditIntent=Boolean(selectedFile&&selectedFile.type.startsWith("image/")&&imageSubjectIntent&&!imageInfoIntent&&/(edit|change|remove|replace|enhance|improve|make|bana|bna|badal|hata|add|background|colour|color|text|logo|design|kar do|bana do|bna do|बदल|हटा|जोड़)/i.test(text));
-  const channelArtworkIntent=/\\b(?:youtube|yt)\\s+channel\\b/i.test(text) && imageActionIntent && !imageInfoIntent;
+  const channelArtworkIntent=/\b(?:youtube|yt)\s+channel\b/i.test(text) && imageActionIntent && !imageInfoIntent;
  const autoImageIntent=!imageMode && !imageInfoIntent && (channelArtworkIntent || imageEditIntent || (imageSubjectIntent && (imageActionIntent || shortImageCommand)));
  const generateImage=imageMode||autoImageIntent;
  const file=selectedFile;clearSelectedAttachment();
