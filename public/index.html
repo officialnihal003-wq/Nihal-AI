@@ -555,7 +555,7 @@ const documentModeBtn=document.getElementById("documentMode");
 const documentTitle=document.getElementById("documentTitle");
 const documentContent=document.getElementById("documentContent");
 const documentStatus=document.getElementById("documentStatus");
-documentModeBtn.onclick=()=>{documentStudio.classList.toggle("open");documentModeBtn.classList.toggle("active",documentStudio.classList.contains("open"));if(documentStudio.classList.contains("open"))documentStudio.scrollIntoView({behavior:"smooth",block:"nearest"});};
+if(documentModeBtn)documentModeBtn.onclick=()=>{documentStudio.classList.toggle("open");documentModeBtn.classList.toggle("active",documentStudio.classList.contains("open"));if(documentStudio.classList.contains("open"))documentStudio.scrollIntoView({behavior:"smooth",block:"nearest"});};
 document.getElementById("useLastReply").onclick=()=>{const last=[...messages].reverse().find(m=>m.role==="assistant"&&m.text);if(!last){documentStatus.textContent="Abhi koi AI reply nahi mila. Pehle chat mein content banwayein.";return;}documentContent.value=last.text;documentStatus.textContent="Latest AI reply editor mein load ho gaya.";};
 function documentData(){const title=(documentTitle.value||"My Document").trim().slice(0,100)||"My Document";const body=documentContent.value.trim();if(!body){documentStatus.textContent="Pehle document ka content likhein ya AI reply load karein.";return null;}return {title,body};}
 function saveDocumentBlob(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);documentStatus.textContent=name+" ready hai — download start ho gaya.";}
