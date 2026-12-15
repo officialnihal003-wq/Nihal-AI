@@ -342,7 +342,7 @@ async function runConnectorTool(req, name, args = {}, res, allowConfirmation = f
     const response = await fetch(url, { headers: { Authorization: "Bearer " + a }, signal: AbortSignal.timeout(25000) });
     if (!response.ok) throw new Error("Drive file could not be downloaded or exported.");
     const text = (await response.text()).slice(0, 16000);
-    if (/^application\\/vnd\\.google-apps\\./.test(meta.mimeType)) throw new Error("This Google file type is not supported for text reading yet.");
+    if (meta.mimeType.startsWith("application/vnd.google-apps.") && meta.mimeType !== "application/vnd.google-apps.document") throw new Error("This Google file type is not supported for text reading yet.");
     return { name: meta.name, mimeType: meta.mimeType, text };
   }
   if (name === "list_google_calendar_events") {
