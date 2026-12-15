@@ -753,7 +753,14 @@ async function startCameraCapture(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("Camera access is not supported here. Nihal AI ko Chrome mein HTTPS link se open karein.");
   liveCameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
   video.srcObject=liveCameraStream;await video.play();error.textContent="";capture.disabled=false;
- }catch(err){error.textContent=err.name==="NotAllowedError"?"Camera permission denied. Chrome site settings mein Camera allow karein.":(err.message||"Camera open nahi ho paya.");capture.disabled=true;}
+ }catch(err){
+  // Android WebViews and some mobile browsers cannot start getUserMedia reliably.
+  // Fall back to the native camera picker so the user can still take a photo.
+  stopLiveCamera();
+  const nativeCamera=document.getElementById("camera");
+  if(nativeCamera){nativeCamera.value="";nativeCamera.click();return;}
+  error.textContent=err.name==="NotAllowedError"?"Camera permission denied. Chrome site settings mein Camera allow karein.":(err.message||"Camera open nahi ho paya.");capture.disabled=true;
+ }
 }
 document.getElementById("closeCamera").onclick=stopLiveCamera;
 document.getElementById("openCamera").onclick=startCameraCapture;
