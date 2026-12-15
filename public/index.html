@@ -732,7 +732,6 @@ async function extractDocument(file){
  throw new Error("Ye file type supported nahi hai.");
 }
 document.getElementById("attach").onclick=()=>document.getElementById("plusMenu").classList.toggle("open");
-document.getElementById("startSmartVoice").onclick=()=>{document.getElementById("plusMenu").classList.remove("open");document.getElementById("voiceMode").click();};
 let selectedPreviewUrl=null;
 function clearSelectedAttachment(){
  selectedFile=null;
