@@ -29,6 +29,8 @@ jobs:
           java-version: "17"
       - name: Install dependencies
         run: npm install
+      - name: Bundle native AdMob bridge
+        run: npx esbuild public/admob-entry.js --bundle --platform=browser --format=iife --outfile=public/admob.bundle.js
       - name: Create Android project
         run: npx cap add android
       - name: Apply official Nihal AI launcher icon
