@@ -728,6 +728,30 @@ async function generateCloudflareImage(textPrompt, files, width, height) {
   return data.result.image;
 }
 
+async function generatePollinationsImage(prompt, width, height) {
+  // Legacy Classic endpoint: no API key or paid credits, but availability/rate limits
+  // are controlled by Pollinations and may change without notice.
+  const params = new URLSearchParams({
+    width: String(width), height: String(height), model: "flux", nologo: "true"
+  });
+  const endpoint = "https://image.pollinations.ai/prompt/" +
+    encodeURIComponent(String(prompt).slice(0, 4000)) + "?" + params.toString();
+  const response = await fetch(endpoint, {
+    headers: { "Accept": "image/*" }, redirect: "follow",
+    signal: AbortSignal.timeout(120000)
+  });
+  if (!response.ok) {
+    const error = new Error("Pollinations free image service returned HTTP " + response.status + ".");
+    error.status = response.status;
+    throw error;
+  }
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.startsWith("image/")) throw new Error("Pollinations did not return an image.");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > 12 * 1024 * 1024) throw new Error("Pollinations image size is invalid.");
+  return { image: bytes.toString("base64"), mimeType: contentType.split(";")[0] || "image/jpeg" };
+}
+
 async function generateReplicateImage(prompt, width, height) {
   if (!REPLICATE_API_TOKEN()) throw new Error("Replicate image provider key configure nahi hai.");
   const response = await fetch("https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions", {
@@ -768,9 +792,6 @@ async function generateReplicateImage(prompt, width, height) {
 
 app.post("/api/image", async (req, res) => {
   try {
-    if (!API_KEY() && !(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) && !REPLICATE_API_TOKEN()) {
-      return res.status(503).json({ error: "Image generation ke liye AI provider configure nahi hai." });
-    }
     const { prompt = "", attachments = [] } = req.body || {};
     if (!String(prompt).trim()) return res.status(400).json({ error: "Image ka description likho." });
 
@@ -808,9 +829,17 @@ app.post("/api/image", async (req, res) => {
     }
 
     if (!API_KEY()) {
+      if (!files.length) {
+        try {
+          const freeImage = await generatePollinationsImage(textPrompt, width, height);
+          return res.json({ reply: "Image ready hai!", image: freeImage.image, mimeType: freeImage.mimeType, provider: "pollinations-classic-free" });
+        } catch (pollinationsError) {
+          console.error("Pollinations free image fallback failed:", pollinationsError.message || "unknown");
+        }
+      }
       return res.status(502).json({ error: files.length
-        ? "Reference-image model abhi unavailable hai. Aapki original image ko ignore karke doosri image nahi banayi; thodi der baad try karein."
-        : "Image provider abhi busy hai. Thodi der baad dobara try karein." });
+        ? "Reference-image generation ke liye free provider abhi available nahi hai."
+        : "Abhi available free image services busy hain ya rate limit par hain. Thodi der baad try karein." });
     }
 
     const input = [{ type: "text", text: textPrompt }];
@@ -868,22 +897,20 @@ app.post("/api/image", async (req, res) => {
           console.error("Cloudflare image fallback failed:", cloudflareError.message || "unknown");
         }
       }
-      if (REPLICATE_API_TOKEN() && !files.length) {
+      if (!files.length) {
         try {
-          const image = await generateReplicateImage(textPrompt, width, height);
-          return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "replicate-flux-schnell" });
-        } catch (replicateError) {
-          console.error("Replicate image fallback failed:", replicateError.message || "unknown");
+          const freeImage = await generatePollinationsImage(textPrompt, width, height);
+          return res.json({ reply: "Image ready hai!", image: freeImage.image, mimeType: freeImage.mimeType, provider: "pollinations-classic-free" });
+        } catch (pollinationsError) {
+          console.error("Pollinations free image fallback failed:", pollinationsError.message || "unknown");
         }
       }
       const status = backupError.status || lastError?.status || 502;
       const combinedError = String(lastError?.message || "") + " " + String(backupError.message || "");
       const isQuotaZero = /quota|limit:\s*0|free.?tier/i.test(combinedError);
-      const message = isQuotaZero
-        ? "Image banane wale AI provider ka free quota/usage limit abhi khatam ho gaya hai. Yeh chat ka error nahi hai. Text chat chal sakti hai, lekin image tabhi banegi jab Gemini ya backup image provider ki limit reset ho ya unki available capacity mile."
-        : [429, 500, 502, 503, 504].includes(status)
-          ? "Image provider abhi busy hai ya limit reach ho gayi hai. Thodi der baad try karein."
-          : backupError.message || lastError?.message || "Image generation failed.";
+      const message = isQuotaZero || [429, 500, 502, 503, 504].includes(status)
+        ? "Abhi available free image services busy hain ya unki rate limit reach ho gayi hai. Koi paid credit charge nahi kiya gaya. Thodi der baad dobara try karein."
+        : backupError.message || lastError?.message || "Image generation failed.";
       return res.status(status).json({ error: message });
     }
   } catch (error) {
