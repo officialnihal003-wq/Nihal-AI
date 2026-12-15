@@ -418,10 +418,24 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
 .pluginCard p{margin:5px 0;color:#b9bec8;font-size:10px;line-height:1.45}
 .pluginCard button{border:1px solid #555b66;border-radius:8px;background:#30343b;color:#eee;padding:6px 9px;font-size:10px}
 .pluginStatus{font-size:9px;color:#aeb4bd}
-</style></head>
+
+.cloudAuthModal{position:fixed;inset:0;z-index:10050;background:rgba(4,3,12,.82);backdrop-filter:blur(10px);display:grid;place-items:center;padding:18px}
+.cloudAuthModal[hidden]{display:none}
+.cloudAuthCard{position:relative;width:min(100%,420px);padding:25px;border:1px solid #6044a0;border-radius:20px;background:linear-gradient(145deg,#20143a,#100b20);box-shadow:0 24px 90px #0009}
+.cloudAuthClose{position:absolute;right:13px;top:10px;border:0;background:transparent;color:#ddd;font-size:27px}
+.cloudAuthBrand{font-size:11px;letter-spacing:2px;color:#c5a4ff;font-weight:800}
+.cloudAuthCard h2{margin:12px 0 6px;font-size:23px}.cloudAuthCard p{color:#bdb2d3;font-size:13px;line-height:1.5;margin:0 0 18px}
+.cloudAuthCard label{display:block;font-size:12px;color:#d9c9f4;margin:12px 0 5px}
+.cloudAuthCard input{width:100%;padding:12px;border-radius:10px;border:1px solid #49386c;background:#0d0918;color:white;outline:none}
+.cloudAuthActions{display:flex;gap:9px;margin-top:17px}.cloudAuthActions button,#cloudSignOut{flex:1;border:0;border-radius:10px;padding:12px;background:#8652e8;color:white;font-weight:700}
+.cloudAuthActions button+button{background:#33234e;border:1px solid #654a91}
+#cloudSignOut{width:100%;margin-top:9px;background:#492532}
+#cloudAuthStatus{font-size:12px;line-height:1.45;color:#c6b4e8;margin-top:14px;overflow-wrap:anywhere}
+#cloudAccountBtn{border-color:#7654aa;color:#e5d5ff}
+</style><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head>
 <body><div class="app">
 <header><button type="button" id="sidebarToggle" aria-label="Open menu">☰</button><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
-<nav class="workspaceBar" aria-label="Chat workspace"><button type="button" id="newChatBtn">＋ New chat</button><input id="chatSearch" type="search" placeholder="Search chats..." aria-label="Search chats"><select id="projectFilter" aria-label="Filter by project"><option value="">All projects</option></select><button type="button" id="newProjectBtn">＋ Project</button><button type="button" id="aiSettingsBtn">⚙ AI settings</button></nav><aside id="chatLibrary" class="chatLibrary" aria-label="Your chats"></aside><section id="aiSettings" class="aiSettings" hidden><div class="settingsHead"><strong>AI Memory & Custom Instructions</strong><span>Saved only on this device</span></div><label for="memoryNotes">Memory notes</label><textarea id="memoryNotes" rows="3" placeholder="Facts and preferences you want Nihal AI to remember across chats. Do not save passwords or secrets."></textarea><label for="customInstructions">Custom instructions</label><textarea id="customInstructions" rows="3" placeholder="How should Nihal AI respond? Example: Keep answers short, use Hinglish, explain step by step..."></textarea><div class="settingsFoot"><button type="button" id="saveAiSettings">Save settings</button><button type="button" id="closeAiSettings">Close</button></div><small id="settingsStatus">Memory and instructions are stored in this browser on this device.</small></section><div id="sidebarBackdrop"></div><aside id="appSidebar" aria-label="Main menu">
+<nav class="workspaceBar" aria-label="Chat workspace"><button type="button" id="newChatBtn">＋ New chat</button><input id="chatSearch" type="search" placeholder="Search chats..." aria-label="Search chats"><select id="projectFilter" aria-label="Filter by project"><option value="">All projects</option></select><button type="button" id="newProjectBtn">＋ Project</button><button type="button" id="aiSettingsBtn">⚙ AI settings</button><button type="button" id="cloudAccountBtn">☁ Cloud login</button></nav><aside id="chatLibrary" class="chatLibrary" aria-label="Your chats"></aside><section id="aiSettings" class="aiSettings" hidden><div class="settingsHead"><strong>AI Memory & Custom Instructions</strong><span>Saved only on this device</span></div><label for="memoryNotes">Memory notes</label><textarea id="memoryNotes" rows="3" placeholder="Facts and preferences you want Nihal AI to remember across chats. Do not save passwords or secrets."></textarea><label for="customInstructions">Custom instructions</label><textarea id="customInstructions" rows="3" placeholder="How should Nihal AI respond? Example: Keep answers short, use Hinglish, explain step by step..."></textarea><div class="settingsFoot"><button type="button" id="saveAiSettings">Save settings</button><button type="button" id="closeAiSettings">Close</button></div><small id="settingsStatus">Memory and instructions are stored in this browser on this device.</small></section><div id="sidebarBackdrop"></div><aside id="appSidebar" aria-label="Main menu">
 <div class="sidebarTop"><span class="sidebarBrand">✦ NIHAL AI</span><button type="button" class="sidebarClose" id="sidebarClose" aria-label="Close menu">×</button></div>
 <button type="button" class="sidebarAction primary" id="sidebarNewChat">＋ New chat</button>
 <button type="button" class="sidebarAction" id="sidebarImages">▧ Image Library</button>
@@ -484,6 +498,20 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
 </div><button type="button" id="startSmartVoice">🎙️ Smart Voice Assistant<small>Hindi, English aur Hinglish mein boliye</small></button><label style="display:block;color:#eee8ff;font-size:12px;padding:8px 10px 2px">AI voice<select id="aiVoice" style="display:block;width:100%;margin-top:6px;padding:9px;border-radius:9px;background:#29213c;color:#fff;border:1px solid #65528b"><option value="Puck">Puck · Friendly</option><option value="Kore">Kore · Firm</option><option value="Sulafat">Sulafat · Warm</option><option value="Zephyr">Zephyr · Bright</option><option value="Charon">Charon · Informative</option><option value="Aoede">Aoede · Breezy</option></select></label></div></div><textarea id="prompt" placeholder="Message Nihal AI..." rows="1" required></textarea><button class="action" type="submit" id="send" aria-label="Send message">➤</button></form>
 <div class="tools"><span id="status">AI assistant · Free features</span><span class="toolButtons"><button type="button" id="clear">Clear chat</button></span></div></div>
 <footer>Images and documents are processed for your question. AI can make mistakes; verify important information.</footer></div>
+
+<div id="cloudAuthModal" class="cloudAuthModal" hidden>
+ <div class="cloudAuthCard" role="dialog" aria-modal="true" aria-labelledby="cloudAuthTitle">
+  <button type="button" id="cloudAuthClose" class="cloudAuthClose" aria-label="Close">×</button>
+  <div class="cloudAuthBrand">☁️ NIHΛL AI CLOUD</div>
+  <h2 id="cloudAuthTitle">Your chats, everywhere</h2>
+  <p id="cloudAuthHint">Sign in or create an account to securely sync your chats across devices.</p>
+  <label for="cloudEmail">Email address</label><input id="cloudEmail" type="email" autocomplete="email" placeholder="you@example.com">
+  <label for="cloudPassword">Password</label><input id="cloudPassword" type="password" autocomplete="current-password" placeholder="At least 8 characters">
+  <div class="cloudAuthActions"><button type="button" id="cloudSignIn">Sign in</button><button type="button" id="cloudSignUp">Create account</button></div>
+  <button type="button" id="cloudSignOut" hidden>Sign out</button>
+  <div id="cloudAuthStatus" role="status">Cloud sync is not configured yet.</div>
+ </div>
+</div>
 <script>
 const chat=document.getElementById("chat"),welcome=document.getElementById("welcome"),input=document.getElementById("prompt"),status=document.getElementById("status");
 let messages=[];let selectedFile=null;let selectedMode="auto";let imageMode=false;let searchMode=false;let studyMode=false;let speakReplies=false;let recognition=null;let isSending=false;
@@ -507,6 +535,7 @@ function persistWorkspace(){
    catch(finalError){status.textContent="Device storage is full; clear some browser storage to save more chats."}
   }
  }
+ queueCloudSync();
 }
 function renderChatLibrary(){
  const library=document.getElementById("sidebarChats"),search=(document.getElementById("sidebarSearch")?.value||document.getElementById("chatSearch")?.value||"").toLowerCase(),project=document.getElementById("projectFilter")?.value||"";if(!library)return;library.innerHTML="";
@@ -923,6 +952,79 @@ document.getElementById("makeVideo").onclick=async()=>{
 };
 
 
+
+/* Supabase account + private per-user cloud chat sync */
+let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false,cloudSyncPending=false;
+function cloudStatus(message){const el=document.getElementById("cloudAuthStatus");if(el)el.textContent=message;const btn=document.getElementById("cloudAccountBtn");if(btn)btn.textContent=cloudUser?"☁ "+(cloudUser.email||"Account"):"☁ Cloud login";}
+function openCloudAuth(){document.getElementById("cloudAuthModal").hidden=false;}
+function closeCloudAuth(){document.getElementById("cloudAuthModal").hidden=true;}
+async function initCloudSync(){
+ const btn=document.getElementById("cloudAccountBtn");
+ btn.onclick=()=>openCloudAuth();
+ document.getElementById("cloudAuthClose").onclick=closeCloudAuth;
+ document.getElementById("cloudAuthModal").addEventListener("click",e=>{if(e.target.id==="cloudAuthModal")closeCloudAuth()});
+ document.getElementById("cloudSignIn").onclick=async()=>{
+  if(!cloudClient){cloudStatus("Cloud setup pending. Supabase project URL aur anon key configure karni hogi.");return;}
+  const email=document.getElementById("cloudEmail").value.trim(),password=document.getElementById("cloudPassword").value;
+  if(!email||!password){cloudStatus("Email aur password enter karo.");return;}
+  cloudStatus("Signing in…");
+  const {error}=await cloudClient.auth.signInWithPassword({email,password});
+  cloudStatus(error?error.message:"Signed in. Loading your cloud chats…");
+ };
+ document.getElementById("cloudSignUp").onclick=async()=>{
+  if(!cloudClient){cloudStatus("Cloud setup pending. Supabase project URL aur anon key configure karni hogi.");return;}
+  const email=document.getElementById("cloudEmail").value.trim(),password=document.getElementById("cloudPassword").value;
+  if(!email||password.length<8){cloudStatus("Valid email aur kam se kam 8-character password enter karo.");return;}
+  cloudStatus("Creating account…");
+  const {data,error}=await cloudClient.auth.signUp({email,password});
+  cloudStatus(error?error.message:(data.session?"Account created. Signing in…":"Account created. Email inbox mein confirmation link check karo, phir sign in karo."));
+ };
+ document.getElementById("cloudSignOut").onclick=async()=>{if(cloudClient)await cloudClient.auth.signOut();cloudUser=null;cloudStatus("Signed out. Is device ki local chats yahin rahengi.");document.getElementById("cloudSignOut").hidden=true;};
+ try{
+  const configResponse=await fetch("/api/config");
+  const config=configResponse.ok?await configResponse.json():{};
+  if(!config.supabaseUrl||!config.supabaseAnonKey||!window.supabase?.createClient){cloudStatus("Cloud setup pending. Supabase URL aur anon key Render environment mein add karni hogi.");return;}
+  cloudClient=window.supabase.createClient(config.supabaseUrl,config.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  const {data}=await cloudClient.auth.getSession();
+  if(data.session)await handleCloudSession(data.session.user);
+  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session)handleCloudSession(session.user);else{cloudUser=null;cloudStatus("Signed out. Local chats are still on this device.");document.getElementById("cloudSignOut").hidden=true;}},0);});
+ }catch(error){cloudStatus("Cloud connection error: "+(error.message||"Please try again."));}
+}
+async function handleCloudSession(user){
+ cloudUser=user;document.getElementById("cloudSignOut").hidden=false;cloudStatus("Signed in as "+user.email+". Syncing chats…");
+ try{
+  const {data:rows,error}=await cloudClient.from("user_chats").select("chat_id,title,project,updated_at,messages").order("updated_at",{ascending:false}).limit(80);
+  if(error)throw error;
+  const local=chatSessions.slice(),remote=(rows||[]).map(row=>({id:row.chat_id,title:row.title||"New chat",project:row.project||"",updated:Date.parse(row.updated_at)||Date.now(),messages:Array.isArray(row.messages)?row.messages:[]}));
+  const byId=new Map();
+  remote.forEach(x=>byId.set(x.id,x));
+  local.forEach(x=>{const prior=byId.get(x.id);if(!prior||(x.updated||0)>(prior.updated||0))byId.set(x.id,x);});
+  if(!remote.length&&local.length&&!confirm("Is account mein abhi koi cloud chat nahi hai. Kya is device ki existing chats ko is account mein backup karna hai?")){chatSessions=[{id:makeId(),title:"New chat",project:"",updated:Date.now(),messages:[]}];activeSession=chatSessions[0];activeChatId=activeSession.id;messages=activeSession.messages;persistWorkspace();render();renderChatLibrary();cloudStatus("Signed in. Cloud backup skipped; local chats were not uploaded.");return;}
+  chatSessions=Array.from(byId.values()).sort((a,b)=>(b.updated||0)-(a.updated||0)).slice(0,80);
+  if(!chatSessions.length)chatSessions=[{id:makeId(),title:"New chat",project:"",updated:Date.now(),messages:[]}];
+  activeSession=chatSessions.find(x=>x.id===activeChatId)||chatSessions[0];activeChatId=activeSession.id;messages=activeSession.messages||[];activeProject=activeSession.project||"";
+  persistWorkspace();render();renderChatLibrary();renderImageLibrary();
+  await syncCloudNow();
+  cloudStatus("Cloud sync active · "+user.email+" · "+chatSessions.length+" chats");
+ }catch(error){cloudStatus("Cloud sync error: "+(error.message||"Check Supabase table and RLS setup."));}
+}
+function queueCloudSync(){
+ if(!cloudClient||!cloudUser)return;
+ clearTimeout(cloudSyncTimer);
+ cloudSyncTimer=setTimeout(()=>syncCloudNow(),1400);
+}
+async function syncCloudNow(){
+ if(!cloudClient||!cloudUser)return;
+ if(cloudSyncBusy){cloudSyncPending=true;return;}
+ cloudSyncBusy=true;
+ try{
+  const rows=chatSessions.slice(-80).map(chat=>({user_id:cloudUser.id,chat_id:String(chat.id),title:String(chat.title||"New chat").slice(0,120),project:String(chat.project||"").slice(0,120),updated_at:new Date(chat.updated||Date.now()).toISOString(),messages:Array.isArray(chat.messages)?chat.messages:[]}));
+  if(rows.length){const {error}=await cloudClient.from("user_chats").upsert(rows,{onConflict:"user_id,chat_id"});if(error)throw error;}
+  cloudStatus("Cloud sync active · "+chatSessions.length+" chats saved");
+ }catch(error){cloudStatus("Cloud save failed: "+(error.message||"Please retry."));}
+ finally{cloudSyncBusy=false;if(cloudSyncPending){cloudSyncPending=false;queueCloudSync();}}
+}
+initCloudSync();
 
 render();renderChatLibrary();renderImageLibrary();
 </script></body></html>
