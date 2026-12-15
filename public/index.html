@@ -469,8 +469,8 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
  <video id="videoResult" controls playsinline></video>
  <a id="videoDownload" download="nihal-ai-video.webm">⬇ Download your video</a>
 </section>
-<div id="fileName"></div>
-<input id="file" type="file" hidden accept=".pdf,.txt,.md,.csv,.json,.docx,.xlsx,.xls"><input id="photos" type="file" hidden accept="image/*"><input id="camera" type="file" hidden accept="image/*" capture="environment"><div class="skillBar" aria-label="AI Work modes" style="display:flex!important;visibility:visible!important;opacity:1!important;width:100%;min-height:42px;position:relative;z-index:2;"><button type="button" class="skillBtn active" data-skill="auto">✨ Auto</button><button type="button" class="skillBtn" data-skill="writing">✍️ Writing</button><button type="button" class="skillBtn" data-skill="code">💻 Code</button><button type="button" class="skillBtn" data-skill="hook">🪝 Hook</button><button type="button" class="skillBtn" data-skill="deep">🧠 Deep think</button><button type="button" class="skillBtn" data-skill="plan">🗺️ Plan</button><button type="button" class="skillBtn" data-skill="analyze">🔎 Analyze</button></div><form id="form"><div class="plusWrap"><button class="action" type="button" id="attach" aria-label="More options">＋</button><div class="plusMenu" id="plusMenu"><button type="button" id="pickPhotos">🖼️ Photos<small>Choose from gallery</small></button><button type="button" id="openCamera">📷 Camera<small>Take a picture</small></button><button type="button" id="pickFiles">📎 Files<small>PDF, Word, Excel, text</small></button><div class="menuTools" aria-label="More AI tools">
+<div id="fileName" style="display:none;align-items:center;gap:10px;padding:10px;margin:8px 0;border:1px solid #5b2a94;border-radius:14px;background:#1b0e2b"><img id="filePreview" alt="Selected image preview" style="display:none;width:76px;height:76px;object-fit:cover;border-radius:10px"><div id="fileLabel" style="min-width:0;flex:1;overflow-wrap:anywhere;color:#f7f0ff;font-size:13px"></div><button id="removeSelectedFile" type="button" aria-label="Remove attachment" style="border:0;border-radius:50%;width:32px;height:32px;background:#3b1e62;color:#fff;font-size:20px">×</button></div>
+<input id="file" type="file" style="position:fixed;left:-10000px;width:1px;height:1px;opacity:0" accept=".pdf,.txt,.md,.csv,.json,.docx,.xlsx,.xls"><input id="photos" type="file" style="position:fixed;left:-10000px;width:1px;height:1px;opacity:0" accept="image/*"><input id="camera" type="file" style="position:fixed;left:-10000px;width:1px;height:1px;opacity:0" accept="image/*" capture="environment"><div class="skillBar" aria-label="AI Work modes" style="display:flex!important;visibility:visible!important;opacity:1!important;width:100%;min-height:42px;position:relative;z-index:2;"><button type="button" class="skillBtn active" data-skill="auto">✨ Auto</button><button type="button" class="skillBtn" data-skill="writing">✍️ Writing</button><button type="button" class="skillBtn" data-skill="code">💻 Code</button><button type="button" class="skillBtn" data-skill="hook">🪝 Hook</button><button type="button" class="skillBtn" data-skill="deep">🧠 Deep think</button><button type="button" class="skillBtn" data-skill="plan">🗺️ Plan</button><button type="button" class="skillBtn" data-skill="analyze">🔎 Analyze</button></div><form id="form"><div class="plusWrap"><button class="action" type="button" id="attach" aria-label="More options">＋</button><div class="plusMenu" id="plusMenu"><button type="button" id="pickPhotos">🖼️ Photos<small>Choose from gallery</small></button><button type="button" id="openCamera">📷 Camera<small>Take a picture</small></button><button type="button" id="pickFiles">📎 Files<small>PDF, Word, Excel, text</small></button><div class="menuTools" aria-label="More AI tools">
 <div class="menuToolsTitle">AI TOOLS</div>
 <button type="button" class="modeBtn" id="searchMode">🔎 Deep Research</button><button type="button" class="modeBtn" id="studyMode">📚 Study mode</button><button type="button" class="modeBtn" id="youtubeMode">▶ YouTube Analyzer</button><button type="button" class="modeBtn" id="voiceMode">🎙️ Voice assistant</button><button type="button" class="modeBtn" id="speakMode">🔊 Read replies</button><button type="button" class="modeBtn" id="videoMode">🎬 Video Studio</button>
 </div><button type="button" id="startSmartVoice">🎙️ Smart Voice Assistant<small>Hindi, English aur Hinglish mein boliye</small></button><label style="display:block;color:#eee8ff;font-size:12px;padding:8px 10px 2px">AI voice<select id="aiVoice" style="display:block;width:100%;margin-top:6px;padding:9px;border-radius:9px;background:#29213c;color:#fff;border:1px solid #65528b"><option value="Puck">Puck · Friendly</option><option value="Kore">Kore · Firm</option><option value="Sulafat">Sulafat · Warm</option><option value="Zephyr">Zephyr · Bright</option><option value="Charon">Charon · Informative</option><option value="Aoede">Aoede · Breezy</option></select></label></div></div><textarea id="prompt" placeholder="Message Nihal AI..." rows="1" required></textarea><button class="action" type="submit" id="send" aria-label="Send message">➤</button></form>
@@ -696,13 +696,30 @@ async function extractDocument(file){
 }
 document.getElementById("attach").onclick=()=>document.getElementById("plusMenu").classList.toggle("open");
 document.getElementById("startSmartVoice").onclick=()=>{document.getElementById("plusMenu").classList.remove("open");document.getElementById("voiceMode").click();};
-function chooseFile(id){document.getElementById("plusMenu").classList.remove("open");document.getElementById(id).click()}
+let selectedPreviewUrl=null;
+function clearSelectedAttachment(){
+ selectedFile=null;
+ if(selectedPreviewUrl){URL.revokeObjectURL(selectedPreviewUrl);selectedPreviewUrl=null;}
+ ["file","photos","camera"].forEach(id=>{const input=document.getElementById(id);if(input)input.value="";});
+ const wrap=document.getElementById("fileName");wrap.style.display="none";
+ const preview=document.getElementById("filePreview");preview.style.display="none";preview.removeAttribute("src");
+ document.getElementById("fileLabel").textContent="";
+}
+function chooseFile(id){document.getElementById("plusMenu").classList.remove("open");const picker=document.getElementById(id);picker.click();}
 document.getElementById("pickPhotos").onclick=()=>chooseFile("photos");
 document.getElementById("openCamera").onclick=()=>chooseFile("camera");
 document.getElementById("pickFiles").onclick=()=>chooseFile("file");
+document.getElementById("removeSelectedFile").onclick=clearSelectedAttachment;
 ["file","photos","camera"].forEach(id=>document.getElementById(id).addEventListener("change",e=>{
  const picked=e.target.files&&e.target.files[0];if(!picked)return;
- selectedFile=picked;const el=document.getElementById("fileName");el.style.display="block";el.textContent="📎 "+picked.name+" · "+(picked.size/1024/1024).toFixed(1)+" MB";
+ if(selectedPreviewUrl){URL.revokeObjectURL(selectedPreviewUrl);selectedPreviewUrl=null;}
+ selectedFile=picked;
+ const wrap=document.getElementById("fileName"),preview=document.getElementById("filePreview"),label=document.getElementById("fileLabel");
+ wrap.style.display="flex";
+ label.textContent="📎 "+picked.name+" · "+(picked.size/1024/1024).toFixed(1)+" MB";
+ if(picked.type.startsWith("image/")){
+  selectedPreviewUrl=URL.createObjectURL(picked);preview.src=selectedPreviewUrl;preview.style.display="block";
+ }else{preview.style.display="none";preview.removeAttribute("src");}
 }));
 async function send(text){
  if(isSending)return;
@@ -713,7 +730,7 @@ async function send(text){
  const imageActionIntent=/(?:\b(?:make|create|generate|draw|design|need|want|combine|merge|add|put|include)\b|\b(?:bana|banao|banado|bna|bnao|chahiye|rahe|rakhna|jodo|jod|milao|likho|likhna|add\s+karo|bana\s+do|bna\s+do|kar\s+do)\b|बनाओ|बनाना|बना\s*दो|जोड़ो|डालो)/i.test(text);
  const autoImageIntent=!imageMode && (imageEditIntent || (imageSubjectIntent && imageActionIntent));
  const generateImage=imageMode||autoImageIntent;
- const file=selectedFile;selectedFile=null;document.getElementById("file").value="";document.getElementById("fileName").style.display="none";
+ const file=selectedFile;clearSelectedAttachment();
  const displayText=(text?text:"Please analyze this attachment.")+(file?"\n📎 "+file.name:"");
   const videoIntent=/https?:\/\/(?:www\.)?(?:(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)[\w-]{11}|youtu\.be\/[\w-]{11})|instagram\.com\/(?:reel|reels|p|tv)\/[^\s?]+)/i.test(text);
  const researchIntent=/\b(research|deep research|investigate|sources|compare|latest information|find information|latest|today|current|breaking news|news|recent|price today|search the web|look up)\b/i.test(text);
