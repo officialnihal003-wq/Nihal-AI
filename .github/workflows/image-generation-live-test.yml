@@ -1,4 +1,4 @@
-name: Image generation live test
+name: Image generation live test # rerun after zimage fallback deployment
 on:
   push:
     branches: [main]
