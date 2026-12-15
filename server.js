@@ -1,7 +1,7 @@
 const express = require("express");
 const path = require("path");
 const sharp = require("sharp");
-const { registerConnectorRoutes } = require("./connectors");
+const { registerConnectorRoutes, connectorFunctionDeclarations, runConnectorTool } = require("./connectors");
 
 const app = express();
 app.use(express.json({ limit: "18mb" }));
@@ -182,6 +182,7 @@ app.post("/api/chat", async (req, res) => {
       "For complex questions, reason carefully before answering, state important assumptions, compare viable approaches, identify trade-offs, and give a clear conclusion. Do not expose private chain-of-thought; provide concise reasoning summaries instead.",
       "For project plans, turn vague goals into an actionable roadmap with milestones, dependencies, deliverables, and next steps. Make sensible decisions when details are missing.",
       "When the user asks for a finished artifact, provide the complete copy-ready content and useful structure, not merely advice about how to create it."
+      "Connected app tools are available when the user has authorized an account. Use them to retrieve real account data when relevant. Never claim an action succeeded unless the tool returned success. Available app tools are read-only; do not claim to publish, send, edit or delete anything through them."
     ];
     const modeInstructions = {
       auto: "",
@@ -207,7 +208,8 @@ app.post("/api/chat", async (req, res) => {
       contents,
       generationConfig: { temperature: 0.65, maxOutputTokens: 6144 }
     };
-    if (search) body.tools = [{ googleSearch: {} }];
+    body.tools = [{ functionDeclarations: connectorFunctionDeclarations }];
+    if (search) body.tools.push({ googleSearch: {} });
 
     let data;
     if (API_KEY()) {
@@ -238,6 +240,23 @@ app.post("/api/chat", async (req, res) => {
         provider: "cloudflare-fallback",
         notice: search ? "Backup AI used; live web search could not run for this reply." : undefined
       });
+    }
+
+    // Execute authorized, read-only connected-app tools selected by Gemini.
+    for (let round = 0; round < 3; round++) {
+      const toolCandidate = data.candidates?.[0];
+      const calls = (toolCandidate?.content?.parts || []).filter(part => part.functionCall?.name);
+      if (!calls.length) break;
+      contents.push(toolCandidate.content);
+      const responses = [];
+      for (const part of calls) {
+        let result;
+        try { result = await runConnectorTool(req, part.functionCall.name, part.functionCall.args || {}); }
+        catch (toolError) { result = { error: toolError.message || "Connected app request failed." }; }
+        responses.push({ functionResponse: { name: part.functionCall.name, response: { result } } });
+      }
+      contents.push({ role: "user", parts: responses });
+      data = await geminiRequest("gemini-3.8-flash", body, 45000);
     }
 
     const candidate = data.candidates?.[0];
