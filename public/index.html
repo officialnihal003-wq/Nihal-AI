@@ -460,7 +460,34 @@ html,body{height:100%;min-height:100%;overflow:hidden}
 }
 .tools .toolButtons #clear.clearChatButton:active{transform:scale(.96);filter:brightness(1.2)}
 .tools .toolButtons #clear.clearChatButton:focus-visible{outline:2px solid #ff9aaa;outline-offset:3px}
-</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="/analytics.js"></script><script defer src="/admob.bundle.js"></script></head>
+
+/* Mandatory account gate, premium launch screen and tactile option animations */
+.cloudAuthModal{z-index:12000;background:radial-gradient(ellipse at 18% 12%,#315c9b66,transparent 42%),radial-gradient(ellipse at 88% 85%,#9a5bb766,transparent 44%),rgba(7,10,20,.96);backdrop-filter:blur(18px)}
+.cloudAuthCard{width:min(100%,440px);padding:30px 25px;border:1px solid #7395c777;border-radius:26px;background:linear-gradient(145deg,#1d2b42f5,#171c2bf5 55%,#28203bf5);box-shadow:0 28px 100px #000b,0 0 48px #70baff1b;animation:authCardIn .65s cubic-bezier(.2,.8,.2,1) both}
+.cloudAuthClose{display:none}.cloudAuthBrand{color:#c9e7ff;letter-spacing:1.7px}
+.cloudAuthBrand::before{content:"✦";display:inline-grid;place-items:center;width:38px;height:38px;margin-right:9px;border-radius:13px;background:linear-gradient(135deg,#078efa,#ad89eb);color:white;font-size:21px;box-shadow:0 0 25px #078efa66}
+.cloudAuthCard h2{font-size:28px;letter-spacing:-.6px;margin:18px 0 7px;color:#f7f9ff}
+.cloudAuthCard p{color:#c0cde0;font-size:14px;line-height:1.65}
+.cloudAuthCard label{color:#d7e4f6}.cloudAuthCard input{background:#101a2b;border-color:#526987;padding:13px}
+#cloudGoogleSignIn{min-height:52px!important;border:1px solid #dbe5f1!important;border-radius:14px!important;box-shadow:0 8px 22px #0003;transition:transform .18s,box-shadow .18s!important}
+#cloudGoogleSignIn:active{transform:scale(.98)}#cloudGoogleSignIn:disabled{opacity:.65}
+.cloudAuthActions button,#cloudSignOut{min-height:46px;border-radius:13px;transition:transform .18s,filter .18s}
+#cloudAuthStatus{min-height:20px;color:#c8ddf7}
+@keyframes authCardIn{from{opacity:0;transform:translateY(24px) scale(.96);filter:blur(7px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+#launchSplash{position:fixed;inset:0;z-index:13000;display:grid;place-items:center;overflow:hidden;background:radial-gradient(circle at 50% 45%,#2d4e7b 0,#17243c 36%,#080d18 78%);opacity:1;visibility:visible;transition:opacity .65s ease,visibility .65s ease}
+#launchSplash::before,#launchSplash::after{content:"";position:absolute;width:270px;height:270px;border:1px solid #a9d5ff55;border-radius:50%;animation:splashOrbit 3s ease-in-out infinite}
+#launchSplash::after{width:350px;height:350px;border-color:#d8aaf655;animation-delay:-1.5s}
+.splashCore{text-align:center;position:relative;z-index:1;animation:splashPop .9s cubic-bezier(.2,.8,.2,1) both}
+.splashLogo{width:92px;height:92px;margin:0 auto 18px;border-radius:29px;display:grid;place-items:center;font-size:49px;color:white;background:linear-gradient(135deg,#078efa,#4796e3,#ad89eb);box-shadow:0 0 65px #68baff88;animation:splashPulse 2s ease-in-out infinite}
+.splashTitle{font-size:25px;font-weight:850;letter-spacing:3px;color:#f5f8ff}.splashCaption{margin-top:8px;font-size:11px;letter-spacing:2px;color:#c1d7f0}
+@keyframes splashOrbit{0%,100%{transform:scale(.88) rotate(0deg);opacity:.35}50%{transform:scale(1.12) rotate(180deg);opacity:.85}}
+@keyframes splashPop{from{opacity:0;transform:translateY(15px) scale(.85)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes splashPulse{0%,100%{transform:scale(1);box-shadow:0 0 35px #68baff55}50%{transform:scale(1.06);box-shadow:0 0 70px #c38bff88}}
+.app-ready #launchSplash{opacity:0;visibility:hidden;pointer-events:none}
+button,.modeBtn,.suggestions button{transition:transform .18s ease,filter .18s ease,box-shadow .22s ease}
+button:active,.modeBtn:active,.suggestions button:active{transform:scale(.96);filter:brightness(1.12)}
+@media(prefers-reduced-motion:reduce){#launchSplash,.splashLogo,.splashCore,#launchSplash::before,#launchSplash::after,.cloudAuthCard{animation:none!important;transition:none!important}}
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="/analytics.js"></script><script defer src="/admob.bundle.js"></script><script defer src="/native-auth.bundle.js"></script></head>
 <body><div class="app">
 <header><button type="button" id="sidebarToggle" aria-label="Open menu">☰</button><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
 <nav class="workspaceBar" aria-label="Chat workspace"><button type="button" id="newChatBtn">＋ New chat</button><input id="chatSearch" type="search" placeholder="Search chats..." aria-label="Search chats"><select id="projectFilter" aria-label="Filter by project"><option value="">All projects</option></select><button type="button" id="newProjectBtn">＋ Project</button><button type="button" id="aiSettingsBtn">⚙ AI settings</button></nav><aside id="chatLibrary" class="chatLibrary" aria-label="Your chats"></aside><section id="aiSettings" class="aiSettings" hidden><div class="settingsHead"><strong>AI Memory & Custom Instructions</strong><span>Saved only on this device</span></div><label for="memoryNotes">Memory notes</label><textarea id="memoryNotes" rows="3" placeholder="Facts and preferences you want Nihal AI to remember across chats. Do not save passwords or secrets."></textarea><label for="customInstructions">Custom instructions</label><textarea id="customInstructions" rows="3" placeholder="How should Nihal AI respond? Example: Keep answers short, use Hinglish, explain step by step..."></textarea><div class="settingsFoot"><button type="button" id="saveAiSettings">Save settings</button><button type="button" id="closeAiSettings">Close</button></div><small id="settingsStatus">Memory and instructions are stored in this browser on this device.</small></section><div id="sidebarBackdrop"></div><aside id="appSidebar" aria-label="Main menu">
@@ -531,12 +558,13 @@ html,body{height:100%;min-height:100%;overflow:hidden}
 <div class="tools"><span id="status">AI assistant · Free features</span><span class="toolButtons"><button type="button" id="clear" class="clearChatButton" aria-label="Clear current chat" title="Clear current chat">Clear chat</button></span></div></div>
 <footer>Images and documents are processed for your question. AI can make mistakes; verify important information.</footer></div>
 
-<div id="cloudAuthModal" class="cloudAuthModal" hidden>
+<div id="launchSplash" aria-label="Nihal AI loading"><div class="splashCore"><div class="splashLogo">✦</div><div class="splashTitle">NIHAL AI</div><div class="splashCaption">YOUR INTELLIGENT ASSISTANT</div></div></div>
+<div id="cloudAuthModal" class="cloudAuthModal">
  <div class="cloudAuthCard" role="dialog" aria-modal="true" aria-labelledby="cloudAuthTitle">
   <button type="button" id="cloudAuthClose" class="cloudAuthClose" aria-label="Close">×</button>
   <div class="cloudAuthBrand">☁️ NIHΛL AI CLOUD</div>
-  <h2 id="cloudAuthTitle">Your chats, everywhere</h2>
-  <p id="cloudAuthHint">Sign in or create an account to securely sync your chats across devices.</p>
+  <h2 id="cloudAuthTitle">Welcome to Nihal AI</h2>
+  <p id="cloudAuthHint">Continue with your Google account to securely access Nihal AI. Your chats stay linked to your account.</p>
   <label for="cloudEmail">Email address</label><input id="cloudEmail" type="email" autocomplete="email" placeholder="you@example.com">
   <label for="cloudPassword">Password</label><input id="cloudPassword" type="password" autocomplete="current-password" placeholder="At least 8 characters">
   <button type="button" id="cloudGoogleSignIn" style="width:100%;margin-top:16px;border:1px solid #8b78b2;border-radius:11px;padding:13px;background:#fff;color:#202124;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px"><span style="font-size:18px;font-weight:800;color:#4285f4">G</span> Continue with Google</button><div style="text-align:center;color:#a99bbf;font-size:12px;margin:13px 0 0">or use email and password</div><div class="cloudAuthActions"><button type="button" id="cloudSignIn">Sign in</button><button type="button" id="cloudSignUp">Create account</button></div>
@@ -1141,15 +1169,14 @@ document.getElementById("makeVideo").onclick=async()=>{
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false,cloudSyncPending=false,cloudSyncEnabled=false;
 function cloudStatus(message){const el=document.getElementById("cloudAuthStatus");if(el)el.textContent=message;const pluginStatus=document.getElementById("cloudPluginStatus");if(pluginStatus)pluginStatus.textContent=cloudSyncEnabled&&cloudUser?"CONNECTED · "+(cloudUser.email||"Account"):"NOT SIGNED IN";const pluginButton=document.getElementById("cloudPluginButton");if(pluginButton)pluginButton.textContent=cloudSyncEnabled&&cloudUser?"Manage Cloud Account":"Connect Cloud";}
 function openCloudAuth(){document.getElementById("cloudAuthModal").hidden=false;}
-function closeCloudAuth(){document.getElementById("cloudAuthModal").hidden=true;}
+function closeCloudAuth(){if(!cloudUser||!cloudSyncEnabled)return;document.getElementById("cloudAuthModal").hidden=true;}
 async function initCloudSync(){
 document.getElementById("cloudAuthClose").onclick=closeCloudAuth;
  document.getElementById("cloudAuthModal").addEventListener("click",e=>{if(e.target.id==="cloudAuthModal")closeCloudAuth()});
  document.getElementById("cloudGoogleSignIn").onclick=async()=>{
- if(!cloudClient){cloudStatus("Cloud setup pending. Supabase URL aur anon key configure karo.");return;}
- cloudStatus("Google account selection opening…");
- const {error}=await cloudClient.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin}});
- if(error)cloudStatus("Google sign-in error: "+error.message);
+ if(!cloudClient){cloudStatus("Google sign-in setup pending. Supabase project configure karna hoga.");return;}
+ const button=document.getElementById("cloudGoogleSignIn");button.disabled=true;cloudStatus("Google account chooser opening…");
+ try{await window.NihalNativeAuth.signIn(cloudClient);}catch(error){cloudStatus("Google sign-in error: "+(error.message||"Please try again."));}finally{button.disabled=false;}
  };
  document.getElementById("cloudSignIn").onclick=async()=>{
   if(!cloudClient){cloudStatus("Cloud setup pending. Supabase project URL aur anon key configure karni hogi.");return;}
@@ -1167,15 +1194,16 @@ document.getElementById("cloudAuthClose").onclick=closeCloudAuth;
   const {data,error}=await cloudClient.auth.signUp({email,password});
   cloudStatus(error?error.message:(data.session?"Account created. Signing in…":"Account created. Email inbox mein confirmation link check karo, phir sign in karo."));
  };
- document.getElementById("cloudSignOut").onclick=async()=>{cloudSyncEnabled=false;if(cloudClient)await cloudClient.auth.signOut();cloudUser=null;cloudStatus("Signed out. Is device ki local chats yahin rahengi.");document.getElementById("cloudSignOut").hidden=true;};
+ document.getElementById("cloudSignOut").onclick=async()=>{cloudSyncEnabled=false;if(cloudClient)await cloudClient.auth.signOut();cloudUser=null;cloudStatus("Signed out.");document.getElementById("cloudSignOut").hidden=true;openCloudAuth();};
  try{
   const configResponse=await fetch("/api/config");
   const config=configResponse.ok?await configResponse.json():{};
   if(!config.supabaseUrl||!config.supabaseAnonKey||!window.supabase?.createClient){cloudStatus("Cloud setup pending. Supabase URL aur anon key Render environment mein add karni hogi.");return;}
-  cloudClient=window.supabase.createClient(config.supabaseUrl,config.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  cloudClient=window.supabase.createClient(config.supabaseUrl,config.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"implicit"}});
+  await window.NihalNativeAuth?.start(cloudClient);
   const {data}=await cloudClient.auth.getSession();
-  if(data.session)await handleCloudSession(data.session.user);
-  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session)handleCloudSession(session.user);else{cloudUser=null;cloudStatus("Signed out. Local chats are still on this device.");document.getElementById("cloudSignOut").hidden=true;}},0);});
+  if(data.session)await handleCloudSession(data.session.user);else{openCloudAuth();cloudStatus("Sign in with Google to start using Nihal AI.");}
+  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session)handleCloudSession(session.user);else{cloudUser=null;cloudSyncEnabled=false;cloudStatus("Please sign in to continue.");document.getElementById("cloudSignOut").hidden=true;openCloudAuth();}},0);});
  }catch(error){cloudStatus("Cloud connection error: "+(error.message||"Please try again."));}
 }
 async function handleCloudSession(user){
@@ -1216,6 +1244,8 @@ async function syncCloudNow(){
  finally{cloudSyncBusy=false;if(cloudSyncPending){cloudSyncPending=false;queueCloudSync();}}
 }
 initCloudSync();
+setTimeout(()=>document.body.classList.add("app-ready"),1900);
+window.addEventListener("nihal-auth-error",event=>cloudStatus(event.detail||"Google sign-in failed."));
 
 // Premium soft two-tone tap feedback for buttons (no spoken voice).
 let buttonClickAudio=null;
