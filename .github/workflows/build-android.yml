@@ -10,6 +10,9 @@ on:
       - "public/**"
       - ".github/workflows/build-android.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,7 +26,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Create Android project
         run: npx cap add android
       - name: Sync Capacitor
@@ -33,8 +36,22 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+      - name: Prepare APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Nihal-AI.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: nihal-ai-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: nihal-ai-android-apk
+          path: Nihal-AI.apk
           if-no-files-found: error
+          retention-days: 30
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Nihal AI Android APK
+          body: "Debug-signed Android APK for installation and testing. This build loads the live Nihal AI service."
+          files: Nihal-AI.apk
+          make_latest: true
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
