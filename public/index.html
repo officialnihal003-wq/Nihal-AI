@@ -434,6 +434,7 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
 #cloudSignOut{width:100%;margin-top:9px;background:#492532}
 #cloudAuthStatus{font-size:12px;line-height:1.45;color:#c6b4e8;margin-top:14px;overflow-wrap:anywhere}
 #cloudAccountBtn{border-color:#7654aa;color:#e5d5ff}
+#sidebarAccountBtn{border-color:#557da8;background:linear-gradient(110deg,#203b59,#342b4d);color:#eaf3ff;font-weight:700}
 
 /* Stable chat viewport: history scrolls above a composer that stays visible. */
 html,body{height:100%;min-height:100%;overflow:hidden}
@@ -504,6 +505,7 @@ button:active,.modeBtn:active,.suggestions button:active{transform:scale(.96);fi
 <div id="sidebarPlugins"><div class="sidebarSectionTitle">PLUGIN CENTER</div><div id="pluginCards"></div></div>
 <div id="sidebarSchedulesPanel"><div class="sidebarSectionTitle">SCHEDULED TASKS · FREE</div><form class="scheduleForm" id="scheduleForm"><input id="scheduleTitle" maxlength="100" placeholder="Reminder title" required><input id="scheduleAt" type="datetime-local" required><select id="scheduleRepeat"><option value="once">Only once</option><option value="daily">Repeat daily</option></select><button type="submit">＋ Save reminder</button><small style="color:#aeb4bd;line-height:1.45">Reminders run on this device while Nihal AI is open. Browser notification permission may be required.</small></form><div id="scheduleList"></div></div>
 <div class="sidebarFooter">
+<button type="button" class="sidebarAction" id="sidebarAccountBtn">☁️ Google account · Sign in</button>
 <button type="button" class="sidebarAction" id="sidebarProjects">＋ Projects</button>
 <button type="button" class="sidebarAction" id="sidebarSettings">⚙ AI settings</button>
 </div></aside><main><section id="welcome" class="welcome"><div class="orb">✦</div><h1>Meet <span class="grad">Nihal AI</span></h1><p class="sub">Your intelligent assistant. Ask anything, understand files and images.</p>
@@ -1166,13 +1168,14 @@ document.getElementById("makeVideo").onclick=async()=>{
 
 /* Supabase account + private per-user cloud chat sync */
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false,cloudSyncPending=false,cloudSyncEnabled=false;
-function cloudStatus(message){const el=document.getElementById("cloudAuthStatus");if(el)el.textContent=message;const pluginStatus=document.getElementById("cloudPluginStatus");if(pluginStatus)pluginStatus.textContent=cloudSyncEnabled&&cloudUser?"CONNECTED · "+(cloudUser.email||"Account"):"NOT SIGNED IN";const pluginButton=document.getElementById("cloudPluginButton");if(pluginButton)pluginButton.textContent=cloudSyncEnabled&&cloudUser?"Manage Cloud Account":"Connect Cloud";}
-function openCloudAuth(){document.getElementById("cloudAuthModal").hidden=false;}
+function cloudStatus(message){const el=document.getElementById("cloudAuthStatus");if(el)el.textContent=message;const pluginStatus=document.getElementById("cloudPluginStatus");if(pluginStatus)pluginStatus.textContent=cloudSyncEnabled&&cloudUser?"CONNECTED · "+(cloudUser.email||"Account"):"NOT SIGNED IN";const pluginButton=document.getElementById("cloudPluginButton");if(pluginButton)pluginButton.textContent=cloudSyncEnabled&&cloudUser?"Manage Cloud Account":"Connect Cloud";const accountButton=document.getElementById("sidebarAccountBtn");if(accountButton)accountButton.textContent=cloudSyncEnabled&&cloudUser?"☁️ "+(cloudUser.email||"Google account")+" · Manage / sign out":"☁️ Google account · Sign in";}
+function setCloudAuthMode(signedIn){["cloudEmail","cloudPassword","cloudGoogleSignIn","cloudSignIn","cloudSignUp"].forEach(id=>{const el=document.getElementById(id);if(el){el.hidden=!!signedIn;}});const hint=document.getElementById("cloudAuthHint");if(hint)hint.textContent=signedIn?"Your account is connected. Sign out to switch to another Google or email account.":"Continue with your Google account to securely access Nihal AI. Your chats stay linked to your account.";const title=document.getElementById("cloudAuthTitle");if(title)title.textContent=signedIn?"Account connected":"Welcome to Nihal AI";const out=document.getElementById("cloudSignOut");if(out){out.hidden=!signedIn;out.textContent="Sign out & switch account";}}function openCloudAuth(){setCloudAuthMode(!!(cloudUser&&cloudSyncEnabled));document.getElementById("cloudAuthModal").hidden=false;}
 function closeCloudAuth(){if(!cloudUser||!cloudSyncEnabled)return;document.getElementById("cloudAuthModal").hidden=true;}
 async function initCloudSync(){
 async function waitForGlobal(name,timeout=12000){const started=Date.now();while(!window[name]){if(Date.now()-started>timeout)throw new Error(name+" library load timed out.");await new Promise(resolve=>setTimeout(resolve,50));}return window[name];}
 
-document.getElementById("cloudAuthClose").onclick=closeCloudAuth;
+document.getElementById("sidebarAccountBtn").onclick=()=>{openCloudAuth();closeSidebar();};
+ document.getElementById("cloudAuthClose").onclick=closeCloudAuth;
  document.getElementById("cloudAuthModal").addEventListener("click",e=>{if(e.target.id==="cloudAuthModal")closeCloudAuth()});
  document.getElementById("cloudGoogleSignIn").onclick=async()=>{
  if(!cloudClient){cloudStatus("Google sign-in setup pending. Supabase project configure karna hoga.");return;}
@@ -1195,7 +1198,7 @@ document.getElementById("cloudAuthClose").onclick=closeCloudAuth;
   const {data,error}=await cloudClient.auth.signUp({email,password});
   cloudStatus(error?error.message:(data.session?"Account created. Signing in…":"Account created. Email inbox mein confirmation link check karo, phir sign in karo."));
  };
- document.getElementById("cloudSignOut").onclick=async()=>{cloudSyncEnabled=false;if(cloudClient)await cloudClient.auth.signOut();cloudUser=null;cloudStatus("Signed out.");document.getElementById("cloudSignOut").hidden=true;openCloudAuth();};
+ document.getElementById("cloudSignOut").onclick=async()=>{const button=document.getElementById("cloudSignOut");button.disabled=true;button.textContent="Signing out…";cloudSyncEnabled=false;try{if(cloudClient){const {error}=await cloudClient.auth.signOut();if(error)throw error;}cloudUser=null;document.getElementById("cloudSignOut").hidden=true;setCloudAuthMode(false);cloudStatus("Signed out. Ab Gmail choose karke dobara login kar sakte ho.");openCloudAuth();}catch(error){cloudStatus("Sign out failed: "+(error.message||"Please try again."));}finally{button.disabled=false;button.textContent="Sign out & switch account";}};
  try{
   const configResponse=await fetch("/api/config");
   const config=configResponse.ok?await configResponse.json():{};
@@ -1206,12 +1209,12 @@ document.getElementById("cloudAuthClose").onclick=closeCloudAuth;
   await window.NihalNativeAuth?.start(cloudClient);
   const {data}=await cloudClient.auth.getSession();
   if(data.session)await handleCloudSession(data.session.user);else{openCloudAuth();cloudStatus("Sign in with Google to start using Nihal AI.");}
-  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session)handleCloudSession(session.user);else{cloudUser=null;cloudSyncEnabled=false;cloudStatus("Please sign in to continue.");document.getElementById("cloudSignOut").hidden=true;openCloudAuth();}},0);});
+  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session)handleCloudSession(session.user);else{cloudUser=null;cloudSyncEnabled=false;setCloudAuthMode(false);cloudStatus("Please sign in to continue.");openCloudAuth();}},0);});
  }catch(error){cloudStatus("Cloud connection error: "+(error.message||"Please try again."));}
 }
 async function handleCloudSession(user){
  if(cloudUser?.id===user.id&&cloudSyncEnabled)return;
- cloudUser=user;document.getElementById("cloudSignOut").hidden=false;cloudStatus("Signed in as "+user.email+". Syncing chats…");
+ cloudUser=user;setCloudAuthMode(true);cloudStatus("Signed in as "+user.email+". Syncing chats…");
  try{
   const {data:rows,error}=await cloudClient.from("user_chats").select("chat_id,title,project,updated_at,messages").order("updated_at",{ascending:false}).limit(80);
   if(error)throw error;
@@ -1219,7 +1222,7 @@ async function handleCloudSession(user){
   const byId=new Map();
   remote.forEach(x=>byId.set(x.id,x));
   local.forEach(x=>{const prior=byId.get(x.id);if(!prior||(x.updated||0)>(prior.updated||0))byId.set(x.id,x);});
-  if(!remote.length&&local.length&&!confirm("Is account mein abhi koi cloud chat nahi hai. Kya is device ki existing chats ko is account mein backup karna hai?")){cloudSyncEnabled=false;cloudUser=null;await cloudClient.auth.signOut();document.getElementById("cloudSignOut").hidden=true;cloudStatus("Backup skipped. Aapki local chats isi device par safe hain.");return;}
+  if(!remote.length&&local.length&&!confirm("Is account mein abhi koi cloud chat nahi hai. Kya is device ki existing chats ko is account mein backup karna hai?")){cloudSyncEnabled=false;cloudUser=null;await cloudClient.auth.signOut();document.getElementById("cloudSignOut").hidden=true;setCloudAuthMode(false);cloudStatus("Backup skipped. Aapki local chats isi device par safe hain.");return;}
   chatSessions=Array.from(byId.values()).sort((a,b)=>(b.updated||0)-(a.updated||0)).slice(0,80);localStorage.setItem("nihal-cloud-owner",user.id);cloudSyncEnabled=true;
   if(!chatSessions.length)chatSessions=[{id:makeId(),title:"New chat",project:"",updated:Date.now(),messages:[]}];
   activeSession=chatSessions.find(x=>x.id===activeChatId)||chatSessions[0];activeChatId=activeSession.id;messages=activeSession.messages||[];activeProject=activeSession.project||"";
