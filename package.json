@@ -8,7 +8,8 @@
     "start": "node server.js",
     "build": "echo Web app ready",
     "build:admob": "esbuild public/admob-entry.js --bundle --platform=browser --format=iife --outfile=public/admob.bundle.js",
-    "postinstall": "npm run build:admob"
+    "postinstall": "npm run build:admob && npm run build:auth",
+    "build:auth": "esbuild public/native-auth-entry.js --bundle --platform=browser --format=iife --outfile=public/native-auth.bundle.js"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.1",
@@ -16,7 +17,9 @@
     "express": "^4.21.2",
     "sharp": "^0.35.6",
     "@capacitor-community/admob": "^6.0.0",
-    "esbuild": "^0.25.12"
+    "esbuild": "^0.25.12",
+    "@capacitor/app": "^6.0.2",
+    "@capacitor/browser": "^6.0.3"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.1"
