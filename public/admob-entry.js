@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { AdMob, BannerAdSize, BannerAdPosition, BannerAdPluginEvents } from '@capacitor-community/admob';
-const LIVE_BANNER_ID = 'ca-app-pub-4744014068555059/1833201548';
+const LIVE_BANNER_ID = 'ca-app-pub-3940256099942544/6300978111';
 let started = false, attempts = 0, listenersReady = false;
 async function report(event, detail = '') {
   const safeDetail = String(detail || '').slice(0, 450);
