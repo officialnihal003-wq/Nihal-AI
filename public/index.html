@@ -888,7 +888,7 @@ async function send(text){
   if(videoRequest&&progressNode){progressNode.dataset.kind="youtube";progressNode.className="ai-progress op-youtube";const title=progressNode.querySelector(".progress-title"),sub=progressNode.querySelector(".progress-sub");if(title)title.firstChild.textContent="Understanding video";if(sub)sub.textContent="Accessing public video and audio";}
   let data;
   if(generateImage){
-   const r=await fetch(apiBase+"/api/image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:promptText,attachments})});
+   const r=await fetch(apiBase+"/api/image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:promptText,attachments}),signal:AbortSignal.timeout(260000)});
    data=await r.json();if(!r.ok)throw new Error(data.error||"Image request failed");
   }else if(videoRequest){
    const createLikeIntent=/(?:\b(?:make|create|generate|write|build|produce)\b.{0,70}\b(?:video|script|same|similar|like this|style)\b|\b(?:is\s*tarah|isi\s*tarah|aise|aisa|same\s*new|similar|jaisi|jaisa)\b.{0,90}\b(?:video|script|bna|bana|banado|banao|create|make|new)\b|\b(?:video|script)\b.{0,70}\b(?:bna|bana|banado|banao|likh|chahiye|do)\b)/i.test(promptText);
