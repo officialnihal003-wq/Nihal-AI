@@ -507,7 +507,7 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
   <p id="cloudAuthHint">Sign in or create an account to securely sync your chats across devices.</p>
   <label for="cloudEmail">Email address</label><input id="cloudEmail" type="email" autocomplete="email" placeholder="you@example.com">
   <label for="cloudPassword">Password</label><input id="cloudPassword" type="password" autocomplete="current-password" placeholder="At least 8 characters">
-  <div class="cloudAuthActions"><button type="button" id="cloudSignIn">Sign in</button><button type="button" id="cloudSignUp">Create account</button></div>
+  <button type="button" id="cloudGoogleSignIn" style="width:100%;margin-top:16px;border:1px solid #8b78b2;border-radius:11px;padding:13px;background:#fff;color:#202124;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px"><span style="font-size:18px;font-weight:800;color:#4285f4">G</span> Continue with Google</button><div style="text-align:center;color:#a99bbf;font-size:12px;margin:13px 0 0">or use email and password</div><div class="cloudAuthActions"><button type="button" id="cloudSignIn">Sign in</button><button type="button" id="cloudSignUp">Create account</button></div>
   <button type="button" id="cloudSignOut" hidden>Sign out</button>
   <div id="cloudAuthStatus" role="status">Cloud sync is not configured yet.</div>
  </div>
@@ -961,7 +961,7 @@ function closeCloudAuth(){document.getElementById("cloudAuthModal").hidden=true;
 async function initCloudSync(){
 document.getElementById("cloudAuthClose").onclick=closeCloudAuth;
  document.getElementById("cloudAuthModal").addEventListener("click",e=>{if(e.target.id==="cloudAuthModal")closeCloudAuth()});
- document.getElementById("cloudSignIn").onclick=async()=>{
+ document.getElementById("cloudGoogleSignIn").onclick=async()=>{\n if(!cloudClient){cloudStatus("Cloud setup pending. Supabase URL aur anon key configure karo.");return;}\n cloudStatus("Google account selection opening…");\n const {error}=await cloudClient.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin}});\n if(error)cloudStatus("Google sign-in error: "+error.message);\n };\n document.getElementById("cloudSignIn").onclick=async()=>{
   if(!cloudClient){cloudStatus("Cloud setup pending. Supabase project URL aur anon key configure karni hogi.");return;}
   const email=document.getElementById("cloudEmail").value.trim(),password=document.getElementById("cloudPassword").value;
   if(!email||!password){cloudStatus("Email aur password enter karo.");return;}
