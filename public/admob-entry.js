@@ -22,7 +22,10 @@ async function startNihalAdMob() {
     await report('starting','attempt '+attempts);
     let consent = await AdMob.requestConsentInfo();
     if (consent.isConsentFormAvailable && String(consent.status).toUpperCase().includes('REQUIRED')) consent = await AdMob.showConsentForm();
-    if (!consent.canRequestAds) { started=false; await report('blocked_by_consent',JSON.stringify({status:consent.status,canRequestAds:consent.canRequestAds})); return; }
+    const consentStatus = String(consent.status || '').toUpperCase();
+    const canRequestAds = consent.canRequestAds === true || consentStatus === 'NOT_REQUIRED';
+    if (!canRequestAds) { started=false; await report('blocked_by_consent',JSON.stringify({status:consent.status,canRequestAds:consent.canRequestAds})); return; }
+    await report('consent_cleared',JSON.stringify({status:consent.status,canRequestAds}));
     await installListeners();
     await new Promise(resolve => setTimeout(resolve, 1800));
     await AdMob.initialize();
