@@ -14,6 +14,27 @@ const CLOUDFLARE_ACCOUNT_ID = () => process.env.CLOUDFLARE_ACCOUNT_ID;
 const CLOUDFLARE_API_TOKEN = () => process.env.CLOUDFLARE_API_TOKEN;
 
 const CLOUDFLARE_CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const GROQ_API_KEY = () => process.env.GROQ_API_KEY;
+const GROQ_CHAT_MODEL = "openai/gpt-oss-120b";
+async function groqChat(messages) {
+  if (!GROQ_API_KEY()) throw new Error("Groq API key configure nahi hai.");
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + GROQ_API_KEY(), "Content-Type": "application/json" },
+    body: JSON.stringify({ model: GROQ_CHAT_MODEL, messages, temperature: 0.65, max_completion_tokens: 4096 }),
+    signal: AbortSignal.timeout(90000)
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error?.message || "Groq AI request failed.");
+    error.status = response.status;
+    throw error;
+  }
+  const answer = data.choices?.[0]?.message?.content;
+  if (!String(answer || "").trim()) throw new Error("Groq AI ne khaali response diya.");
+  return String(answer).trim();
+}
+
 
 function isGeminiQuotaError(error) {
   return error?.status === 429 || /quota|resource_exhausted|rate.?limit|daily limit/i.test(error?.message || "");
@@ -233,31 +254,43 @@ app.post("/api/chat", async (req, res) => {
       try {
         data = await geminiRequest("gemini-3.8-flash", body, 45000);
       } catch (geminiError) {
-        if (attachments.length || !CLOUDFLARE_ACCOUNT_ID() || !CLOUDFLARE_API_TOKEN() ||
-            (!isGeminiQuotaError(geminiError) && (geminiError.status || 500) < 500)) throw geminiError;
+        if (attachments.length || (!isGeminiQuotaError(geminiError) && (geminiError.status || 500) < 500)) throw geminiError;
         console.error("Gemini chat request failed:", JSON.stringify({ status: geminiError.status || null, message: String(geminiError.message || "unknown").slice(0, 500) }));
-        console.warn("Gemini unavailable; switching chat to Cloudflare Workers AI.");
+        console.warn("Gemini unavailable; trying Groq backup.");
       }
     } else if (attachments.length) {
       return res.status(503).json({ error: "Image understanding ke liye Gemini service abhi available nahi hai." });
-    } else if (!CLOUDFLARE_ACCOUNT_ID() || !CLOUDFLARE_API_TOKEN()) {
-      return res.status(503).json({ error: "AI provider configure nahi hai." });
     }
 
     if (!data) {
       const fallbackMessages = [
-        { role: "system", content: rules.join(" ") + (search ? " Live web search is unavailable on this backup route; do not invent current facts or fake citations. Clearly disclose this limitation." : "") },
+        { role: "system", content: rules.join(" ") + (search ? " Live web search is unavailable on backup routes; do not invent current facts or fake citations. Clearly disclose this limitation." : "") },
         ...contents.map(item => ({
           role: item.role === "model" ? "assistant" : "user",
           content: item.parts.map(part => part.text || "").join("\n")
         }))
       ];
-      const fallbackReply = await cloudflareChat(fallbackMessages);
-      return res.json({
-        reply: fallbackReply, sources: [], searchQueries: [],
-        provider: "cloudflare-fallback",
-        notice: search ? "Backup AI used; live web search could not run for this reply." : undefined
-      });
+      let fallbackReply, provider;
+      if (GROQ_API_KEY()) {
+        try {
+          fallbackReply = await groqChat(fallbackMessages);
+          provider = "groq-fallback";
+        } catch (groqError) {
+          console.error("Groq chat fallback failed:", JSON.stringify({ status: groqError.status || null, message: String(groqError.message || "unknown").slice(0, 400) }));
+        }
+      }
+      if (!fallbackReply && CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
+        try {
+          fallbackReply = await cloudflareChat(fallbackMessages);
+          provider = "cloudflare-fallback";
+        } catch (cloudflareError) {
+          console.error("Cloudflare chat fallback failed:", String(cloudflareError.message || "unknown").slice(0, 400));
+        }
+      }
+      if (!fallbackReply) {
+        return res.status(503).json({ error: "All configured AI providers are unavailable or out of quota. Add a valid GROQ_API_KEY in Render to enable the new backup, then redeploy." });
+      }
+      return res.json({ reply: fallbackReply, sources: [], searchQueries: [], provider, notice: search ? "Backup AI used; live web search could not run for this reply." : undefined });
     }
 
     // Execute authorized, read-only connected-app tools selected by Gemini.
