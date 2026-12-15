@@ -809,11 +809,21 @@ app.post("/api/image", async (req, res) => {
       if (file.data.length > 11_200_000) return res.status(413).json({ error: "Reference image 8 MB se chhoti honi chahiye." });
     }
 
-    // Keep the user's actual topic as the source of truth; never invent a different scene.
-    let textPrompt = rawPrompt;
+    // Restore the detailed prompt-understanding step used by the earlier,
+    // better image flow. The user's original brief remains the source of truth.
+    let understoodPrompt = rawPrompt;
+    if (API_KEY() || (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())) {
+      understoodPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
+    }
     const lowerPrompt = rawPrompt.toLowerCase();
     const isYouTubeThumbnail = /youtube\s*(?:video\s*)?thumbnail|yt\s*thumbnail|\bthumbnail\b/i.test(lowerPrompt);
-    const explicitlyRequestsPerson = /\b(girl|woman|lady|female|boy|man|male|person|people|face|portrait|creator|youtuber|character|human|ladki|aadmi|insaan|chehra|photo of me|my photo)\b/i.test(lowerPrompt);
+    const personIntentText = lowerPrompt.replace(/\b(?:no|not|without|don't|do not|avoid|exclude|remove)\s+(?:any\s+)?(?:girl|woman|lady|female|boy|man|male|person|people|face|portrait|human|ladki|aadmi|insaan|chehra)\b/g, "");
+    const explicitlyRequestsPerson = /\b(?:girl|woman|lady|female|boy|man|male|person|people|face|portrait|creator|youtuber|human|ladki|aadmi|insaan|chehra|photo of me|my photo)\b/i.test(personIntentText);
+    // Keep the exact user request alongside the refined art direction so a
+    // prompt model cannot silently replace the requested topic.
+    let textPrompt = understoodPrompt === rawPrompt
+      ? rawPrompt
+      : "USER'S ORIGINAL REQUEST (must be followed exactly): " + rawPrompt + "\nVISUAL PROMPT: " + understoodPrompt;
     let width = 1024, height = 1024;
     if (/(thumbnail|banner|cover|landscape|youtube header|channel art|wallpaper)/i.test(lowerPrompt)) {
       width = 1280; height = 720;
