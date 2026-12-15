@@ -6,17 +6,19 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "build": "echo Web app ready"
+    "build": "echo Web app ready",
+    "build:admob": "esbuild public/admob-entry.js --bundle --platform=browser --format=iife --outfile=public/admob.bundle.js",
+    "postinstall": "npm run build:admob"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.1",
     "@capacitor/core": "^6.2.1",
     "express": "^4.21.2",
     "sharp": "^0.35.6",
-    "@capacitor-community/admob": "^6.0.0"
+    "@capacitor-community/admob": "^6.0.0",
+    "esbuild": "^0.25.12"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.2.1",
-    "esbuild": "^0.25.12"
+    "@capacitor/cli": "^6.2.1"
   }
 }
