@@ -805,6 +805,9 @@ app.post("/api/image", async (req, res) => {
     try {
       const parts = [{ text: textPrompt }];
       if (files[0]) parts.push({ inlineData: { mimeType: files[0].mimeType, data: files[0].data } });
+      // A 429/503 from the primary Gemini image model usually means the same
+      // Google capacity/quota issue affects its backup; switch to FLUX directly.
+      if ([429, 503].includes(lastError?.status)) throw lastError;
       const backup = await geminiRequest("gemini-3-pro-image", {
         contents: [{ role: "user", parts }],
         generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: width > height ? "16:9" : height > width ? "9:16" : "1:1", imageSize: "1K" } }
