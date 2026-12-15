@@ -972,7 +972,10 @@ function getRequestedChannelTitle(prompt) {
   return "";
 }
 function extractAdCopy(prompt, label) {
-  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, targetHeight = 1024) {");
+  const match = String(prompt || "").match(new RegExp(label + "\\s*:\\s*[\"“]([^\"”\\n]{1,100})[\"”]", "i"));
+  return match ? match[1].trim() : "";
+}
+async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, targetHeight = 1024) {");
   const match = String(prompt || "").match(new RegExp(escaped + "\\s*:\\s*[\"“]([^\"”\\n]{1,100})[\"”]", "i"));
   return match ? match[1].trim() : "";
 }
