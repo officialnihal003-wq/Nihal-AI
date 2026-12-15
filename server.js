@@ -798,9 +798,8 @@ async function generateReplicateImage(prompt, width, height) {
 
 app.post("/api/image", async (req, res) => {
   try {
-    if (!API_KEY() && !(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())) {
-      return res.status(503).json({ error: "Image generation ke liye AI provider configure nahi hai." });
-    }
+    // A free public image provider is also available as a last-resort route,
+    // so image generation does not depend exclusively on Gemini/Cloudflare keys.
     const { prompt = "", attachments = [] } = req.body || {};
     if (!String(prompt).trim()) return res.status(400).json({ error: "Image ka description likho." });
 
@@ -833,9 +832,15 @@ app.post("/api/image", async (req, res) => {
     }
 
     if (!API_KEY()) {
-      return res.status(502).json({ error: files.length
-        ? "Reference-image model abhi unavailable hai. Aapki original image ko ignore karke doosri image nahi banayi; thodi der baad try karein."
-        : "Image provider abhi busy hai. Thodi der baad dobara try karein." });
+      try {
+        const freeResult = await generatePollinationsImage(textPrompt, width, height);
+        return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "pollinations-free-fallback", notice: "Free backup image provider used." });
+      } catch (freeError) {
+        console.error("Free Pollinations image fallback failed:", freeError.message || "unknown");
+        return res.status(502).json({ error: files.length
+          ? "Reference-image generation is temporarily unavailable. Your original image was not replaced with an unrelated result. Please retry later."
+          : "Free image providers are temporarily unavailable or rate-limited. Please retry shortly." });
+      }
     }
 
     const input = [{ type: "text", text: textPrompt }];
@@ -888,6 +893,14 @@ app.post("/api/image", async (req, res) => {
           return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "flux-2-klein-fallback" });
         } catch (cloudflareError) {
           console.error("Cloudflare image fallback failed:", cloudflareError.message || "unknown");
+        }
+      }
+      if (!files.length) {
+        try {
+          const freeResult = await generatePollinationsImage(textPrompt, width, height);
+          return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "pollinations-free-fallback", notice: "Gemini and Cloudflare were unavailable; a free backup image provider was used." });
+        } catch (freeError) {
+          console.error("Pollinations image fallback failed:", freeError.message || "unknown");
         }
       }
       const status = backupError.status || lastError?.status || 502;
