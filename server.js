@@ -1021,12 +1021,14 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
       if (headline || supporting) {
         const safeHeadline = escapeXmlText(headline);
         const safeSupporting = escapeXmlText(supporting);
-        const overlay = Buffer.from(`<svg width="${outputWidth}" height="${outputHeight}" xmlns="http://www.w3.org/2000/svg">
-          <defs><linearGradient id="leftShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#030611" stop-opacity=".94"/><stop offset=".48" stop-color="#030611" stop-opacity=".70"/><stop offset=".72" stop-color="#030611" stop-opacity="0"/></linearGradient><filter id="softGlow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-          <rect width="${outputWidth}" height="${outputHeight}" fill="url(#leftShade)"/>
-          ${headline ? `<text x="64" y="310" font-family="Arial, Helvetica, sans-serif" font-size="62" font-weight="800" letter-spacing="1" fill="#ffffff" textLength="560" lengthAdjust="spacingAndGlyphs" filter="url(#softGlow)">${safeHeadline}</text>` : ""}
-          ${supporting ? `<text x="66" y="365" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="600" letter-spacing="2" fill="#d7e5ff" textLength="540" lengthAdjust="spacingAndGlyphs">${safeSupporting}</text>` : ""}
-        </svg>`);
+        const headlineSvg = headline ? '<text x="64" y="310" font-family="Arial, Helvetica, sans-serif" font-size="62" font-weight="800" letter-spacing="1" fill="#ffffff" textLength="560" lengthAdjust="spacingAndGlyphs" filter="url(#softGlow)">' + safeHeadline + '</text>' : "";
+        const supportingSvg = supporting ? '<text x="66" y="365" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="600" letter-spacing="2" fill="#d7e5ff" textLength="540" lengthAdjust="spacingAndGlyphs">' + safeSupporting + '</text>' : "";
+        const overlay = Buffer.from(
+          '<svg width="' + outputWidth + '" height="' + outputHeight + '" xmlns="http://www.w3.org/2000/svg">' +
+          '<defs><linearGradient id="leftShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#030611" stop-opacity=".94"/><stop offset=".48" stop-color="#030611" stop-opacity=".70"/><stop offset=".72" stop-color="#030611" stop-opacity="0"/></linearGradient><filter id="softGlow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>' +
+          '<rect width="' + outputWidth + '" height="' + outputHeight + '" fill="url(#leftShade)"/>' +
+          headlineSvg + supportingSvg + '</svg>'
+        );
         imagePipeline = imagePipeline.composite([{ input: overlay }]);
       }
       const imageBuffer = await imagePipeline.png({ compressionLevel: 8 }).toBuffer();
