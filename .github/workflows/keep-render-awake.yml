@@ -1,0 +1,14 @@
+name: Keep Nihal AI Render Awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  keep-awake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Nihal AI health endpoint
+        run: |
+          curl --fail --silent --show-error --max-time 90 "https://nihal-ai-node.onrender.com/api/health" >/dev/null
