@@ -1013,9 +1013,32 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
       const sourceMeta = await sharp(sourceBuffer).metadata();
       const outputWidth = Math.round(targetWidth);
       const outputHeight = Math.round(targetHeight);
-      let imagePipeline = sharp(sourceBuffer)
-        .rotate()
-        .resize(outputWidth, outputHeight, { fit: "cover", position: sharp.strategy.attention, withoutEnlargement: false });
+      // Preserve the complete generated scene. If a provider ignores the requested
+      // ratio (for example, returns a square image for a 16:9 thumbnail), create a
+      // softly blurred, edge-to-edge background and place the full uncropped image
+      // centered on top. This avoids cutting off the moon, mansion, faces, or text.
+      const sourceRatio = (sourceMeta.width || outputWidth) / (sourceMeta.height || outputHeight);
+      const targetRatio = outputWidth / outputHeight;
+      let imagePipeline;
+      if (Math.abs(sourceRatio - targetRatio) <= 0.035) {
+        imagePipeline = sharp(sourceBuffer)
+          .rotate()
+          .resize(outputWidth, outputHeight, { fit: "cover", position: sharp.strategy.attention, withoutEnlargement: false });
+      } else {
+        const background = await sharp(sourceBuffer)
+          .rotate()
+          .resize(outputWidth, outputHeight, { fit: "cover", position: sharp.strategy.attention })
+          .blur(28)
+          .modulate({ brightness: 0.48, saturation: 0.82 })
+          .png()
+          .toBuffer();
+        const foreground = await sharp(sourceBuffer)
+          .rotate()
+          .resize(outputWidth, outputHeight, { fit: "contain", background: { r: 4, g: 3, b: 12, alpha: 1 } })
+          .png()
+          .toBuffer();
+        imagePipeline = sharp(background).composite([{ input: foreground, gravity: "centre" }]);
+      }
       const headline = extractAdCopy(rawPrompt, "Headline text");
       const supporting = extractAdCopy(rawPrompt, "Supporting text");
       if (headline || supporting) {
@@ -1081,7 +1104,7 @@ app.post("/api/image", async (req, res) => {
     }
     const refinedPrompt = await understandImagePrompt(rawPrompt, files.length > 0).catch(error => { console.error("Image prompt refinement skipped:", error.message || "unknown"); return rawPrompt; });
     const sendImage = payload => sendGeneratedImage(res, payload, rawPrompt, width, height);
-    let textPrompt = String(refinedPrompt || "").trim() + "\n\nNON-NEGOTIABLE ORIGINAL USER BRIEF: " + rawPrompt + "\nSUBJECT FIDELITY: Follow the original brief exactly. Do not add any person, woman, man, face, character, animal, object, logo, or scene unless explicitly requested. Never replace the requested subject with an unrelated portrait or stock-style image.";
+    let textPrompt = String(refinedPrompt || "").trim() + "\n\nNON-NEGOTIABLE ORIGINAL USER BRIEF: " + rawPrompt + "\nSUBJECT FIDELITY: Follow the original brief exactly. Do not add any person, woman, man, face, character, animal, object, logo, or scene unless explicitly requested. Never replace the requested subject with an unrelated portrait or stock-style image." + (width > height ? "\nLANDSCAPE COMPOSITION REQUIREMENT: Compose natively as a wide horizontal 16:9 image. Keep the entire main subject inside the central 70 percent width; extend environment naturally to both left and right edges. Do not create a square image, portrait image, poster, or vertical composition. The requested output canvas is " + width + "x" + height + " pixels." : "");
     if (/\b(?:youtube|yt)\s+channel\b/i.test(rawPrompt) && /\b(?:bana|banaa|banao|banado|bna|bnaa|create|make|design|generate)\b/i.test(rawPrompt)) {
       textPrompt += "\n\nYOUTUBE CHANNEL DESIGN MODE: The deliverable is the channel BRANDING DESIGN itself, not a photograph of a laptop, desktop, phone, browser, or YouTube website mockup. Create a clean, premium, flat/front-facing channel identity presentation: a cohesive banner design with a matching simple emblem/profile-logo treatment. Do not invent a channel name, niche, subscriber count, video titles, social handles, or fake analytics. If no name or niche is supplied, use abstract premium visual branding and leave the name area blank rather than making up words. ABSOLUTELY NO PEOPLE, HUMAN SILHOUETTES, WOMEN, MEN, FACES, SHADOW FIGURES, CHARACTERS OR PORTRAITS. No device frames, screenshots, interface mockups or fake channel data. Use only an empty haunted forest environment, moonlight, fog and trees. Render the exact supplied channel name SHARP, LARGE, CENTERED and spelled exactly as written. The title must sit inside the central YouTube safe area. Deliver finished banner artwork edge-to-edge.";
     }
