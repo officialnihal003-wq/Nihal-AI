@@ -36,6 +36,42 @@ async function groqChat(messages) {
 }
 
 
+async function groqVisionChat(contents) {
+  if (!GROQ_API_KEY()) throw new Error("Groq API key configure nahi hai.");
+  const messages = contents.slice(-12).map(item => {
+    const parts = (item.parts || []).slice(0, 8);
+    const content = parts.map(part => {
+      if (part.inlineData?.data && part.inlineData?.mimeType) {
+        return {
+          type: "image_url",
+          image_url: { url: "data:" + part.inlineData.mimeType + ";base64," + part.inlineData.data }
+        };
+      }
+      return { type: "text", text: String(part.text || "") };
+    }).filter(part => part.type === "image_url" || part.text);
+    return {
+      role: item.role === "model" ? "assistant" : "user",
+      content: content.length === 1 && content[0].type === "text" ? content[0].text : content
+    };
+  });
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + GROQ_API_KEY(), "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "qwen/qwen3.8-27b", messages, temperature: 0.3, max_completion_tokens: 4096 }),
+    signal: AbortSignal.timeout(90000)
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error?.message || "Groq vision request failed.");
+    error.status = response.status;
+    throw error;
+  }
+  const answer = data.choices?.[0]?.message?.content;
+  if (!String(answer || "").trim()) throw new Error("Groq vision ne khaali response diya.");
+  return String(answer).trim();
+}
+
+
 function isGeminiQuotaError(error) {
   return error?.status === 429 || /quota|resource_exhausted|rate.?limit|daily limit/i.test(error?.message || "");
 }
@@ -139,13 +175,13 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
 }
 
 app.post("/api/tts", async (req, res) => {
+  const text = String(req.body?.text || "").trim().slice(0, 7000);
+  if (!text) return res.status(400).json({ error: "Speech text is empty." });
+  const allowedVoices = ["Puck", "Kore", "Charon", "Aoede", "Sulafat", "Zephyr", "Fenrir", "Leda"];
+  const voice = allowedVoices.includes(req.body?.voice) ? req.body.voice : "Puck";
+  const isHindi = /[\\u0900-\\u097f]/.test(text) || /\\b(aur|hai|hain|kya|kaise|kyun|nahi|nahin|haan|bhai|batao|karna|karo|chahiye|mujhe|tum|aap|mera|meri|yeh|woh|mein|me|se|ko|par|acha|achha|theek)\\b/i.test(text);
   try {
-    if (!API_KEY()) return res.status(503).json({ error: "Gemini TTS is not configured." });
-    const text = String(req.body?.text || "").trim().slice(0, 7000);
-    if (!text) return res.status(400).json({ error: "Speech text is empty." });
-    const allowedVoices = ["Puck", "Kore", "Charon", "Aoede", "Sulafat", "Zephyr", "Fenrir", "Leda"];
-    const voice = allowedVoices.includes(req.body?.voice) ? req.body.voice : "Puck";
-    const language = /[\u0900-\u097f]/.test(text) || /\b(aur|hai|hain|kya|kaise|kyun|nahi|nahin|haan|bhai|batao|karna|karo|chahiye|mujhe|tum|aap|mera|meri|yeh|woh|mein|me|se|ko|par|acha|achha|theek)\b/i.test(text) ? "Hindi" : "English";
+    if (!API_KEY()) throw new Error("Gemini TTS unavailable");
     const data = await geminiRequest("gemini-3.8-flash-tts", {
       contents: [{ role: "user", parts: [{ text, speechMetadata: { style: "Speak naturally like a warm, expressive human conversation. Use clear pronunciation, natural pauses, and a friendly pace. Do not sound robotic." } }] }],
       generationConfig: {
@@ -155,10 +191,32 @@ app.post("/api/tts", async (req, res) => {
     }, 60000);
     const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
     if (!part) throw new Error(data.error?.message || "The voice model returned no audio.");
-    res.json({ audio: part.inlineData.data, mimeType: part.inlineData.mimeType || "audio/pcm;rate=24000", voice, language });
+    return res.json({ audio: part.inlineData.data, mimeType: part.inlineData.mimeType || "audio/pcm;rate=24000", voice, language: isHindi ? "Hindi" : "English", provider: "gemini-tts" });
   } catch (error) {
-    console.error("TTS error:", error.message || "unknown");
-    res.status(error.status || 502).json({ error: error.message || "Voice generation failed." });
+    console.error("Gemini TTS error:", error.message || "unknown");
+    // Groq Orpheus currently supports English only and limits each request to 200 characters.
+    // Longer/Hindi replies fall back to the device's built-in speech engine in the client.
+    const shortEnglish = text.length <= 200 && !isHindi;
+    if (GROQ_API_KEY() && shortEnglish) {
+      try {
+        const groqVoice = ({ Puck: "austin", Kore: "hannah", Charon: "daniel", Aoede: "autumn", Sulafat: "diana", Zephyr: "troy", Fenrir: "daniel", Leda: "hannah" })[voice] || "austin";
+        const response = await fetch("https://api.groq.com/openai/v1/audio/speech", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + GROQ_API_KEY(), "Content-Type": "application/json" },
+          body: JSON.stringify({ model: "canopylabs/orpheus-v1-english", input: text, voice: groqVoice, response_format: "wav" }),
+          signal: AbortSignal.timeout(60000)
+        });
+        if (!response.ok) {
+          const detail = await response.text();
+          throw new Error("Groq TTS failed (" + response.status + "): " + detail.slice(0, 250));
+        }
+        const audio = Buffer.from(await response.arrayBuffer());
+        return res.json({ audio: audio.toString("base64"), mimeType: "audio/wav", voice: groqVoice, language: "English", provider: "groq-tts-fallback" });
+      } catch (groqError) {
+        console.error("Groq TTS fallback failed:", groqError.message || "unknown");
+      }
+    }
+    res.status(error.status || 502).json({ error: "Natural AI voice is temporarily unavailable. Device voice fallback can still be used." });
   }
 });
 
@@ -254,7 +312,7 @@ app.post("/api/chat", async (req, res) => {
       try {
         data = await geminiRequest("gemini-3.8-flash", body, 45000);
       } catch (geminiError) {
-        if (attachments.length || (!isGeminiQuotaError(geminiError) && (geminiError.status || 500) < 500)) throw geminiError;
+        if (!isGeminiQuotaError(geminiError) && (geminiError.status || 500) < 500) throw geminiError;
         console.error("Gemini chat request failed:", JSON.stringify({ status: geminiError.status || null, message: String(geminiError.message || "unknown").slice(0, 500) }));
         console.warn("Gemini unavailable; trying Groq backup.");
       }
@@ -263,6 +321,19 @@ app.post("/api/chat", async (req, res) => {
     }
 
     if (!data) {
+      let fallbackReply, provider;
+      if (attachments.length) {
+        try {
+          fallbackReply = await groqVisionChat(contents);
+          provider = "groq-vision-fallback";
+        } catch (visionError) {
+          console.error("Groq vision fallback failed:", JSON.stringify({ status: visionError.status || null, message: String(visionError.message || "unknown").slice(0, 400) }));
+        }
+        if (!fallbackReply) {
+          return res.status(503).json({ error: "Gemini image understanding is unavailable and the Groq vision backup could not process this image. Please retry shortly." });
+        }
+        return res.json({ reply: fallbackReply, sources: [], searchQueries: [], provider, notice: "Backup image understanding was used; live web search is unavailable on this route." });
+      }
       const fallbackMessages = [
         { role: "system", content: rules.join(" ") + (search ? " Live web search is unavailable on backup routes; do not invent current facts or fake citations. Clearly disclose this limitation." : "") },
         ...contents.map(item => ({
@@ -270,7 +341,6 @@ app.post("/api/chat", async (req, res) => {
           content: item.parts.map(part => part.text || "").join("\n")
         }))
       ];
-      let fallbackReply, provider;
       if (GROQ_API_KEY()) {
         try {
           fallbackReply = await groqChat(fallbackMessages);
@@ -288,7 +358,7 @@ app.post("/api/chat", async (req, res) => {
         }
       }
       if (!fallbackReply) {
-        return res.status(503).json({ error: "All configured AI providers are unavailable or out of quota. Add a valid GROQ_API_KEY in Render to enable the new backup, then redeploy." });
+        return res.status(503).json({ error: "All configured AI providers are unavailable or out of quota. Check the configured AI provider keys and quotas, then retry." });
       }
       return res.json({ reply: fallbackReply, sources: [], searchQueries: [], provider, notice: search ? "Backup AI used; live web search could not run for this reply." : undefined });
     }
