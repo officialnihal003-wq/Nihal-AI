@@ -878,14 +878,14 @@ async function speak(text){
   const data=await response.json();if(!response.ok)throw new Error(data.error||"TTS unavailable");
   const mime=String(data.mimeType||"").toLowerCase();
   const blob=(mime.includes("pcm")||mime.includes("l16")||mime.includes("linear16"))?pcmToWavBlob(data.audio,Number((mime.match(/rate=(\d+)/)||[])[1]||24000)):new Blob([Uint8Array.from(atob(data.audio),ch=>ch.charCodeAt(0))],{type:mime.split(";")[0]||"audio/wav"});
-  const url=URL.createObjectURL(blob);voiceAudio=new Audio(url);voiceAudio.onplay=()=>{status.textContent="🔊 Nihal AI bol raha hai…";};
+  const url=URL.createObjectURL(blob);voiceAudio=new Audio(url);voiceAudio.playbackRate=1.18;voiceAudio.onplay=()=>{status.textContent="🔊 Nihal AI bol raha hai…";};
   voiceAudio.onended=()=>{URL.revokeObjectURL(url);voiceAudio=null;voiceWaitingForReply=false;status.textContent="Voice reply complete";if(voiceConversationActive)setTimeout(startVoiceListening,350);};
   voiceAudio.onerror=()=>{URL.revokeObjectURL(url);voiceAudio=null;throw new Error("Audio playback failed");};
   await voiceAudio.play();
  }catch(error){
   console.warn("Natural TTS unavailable; using device voice:",error.message);
   if("speechSynthesis" in window&&"SpeechSynthesisUtterance" in window){
-   const u=new SpeechSynthesisUtterance(content);u.lang=detectVoiceLanguage(content);u.rate=1;u.onend=()=>{voiceWaitingForReply=false;status.textContent="Voice reply complete";if(voiceConversationActive)setTimeout(startVoiceListening,350);};window.speechSynthesis.speak(u);
+   const u=new SpeechSynthesisUtterance(content);u.lang=detectVoiceLanguage(content);u.rate=1.18;u.onend=()=>{voiceWaitingForReply=false;status.textContent="Voice reply complete";if(voiceConversationActive)setTimeout(startVoiceListening,350);};window.speechSynthesis.speak(u);
   }else{voiceWaitingForReply=false;status.textContent="Voice playback supported nahi hai. Chrome mein kholein."; }
  }
 }
@@ -1037,7 +1037,7 @@ async function syncCloudNow(){
 }
 initCloudSync();
 
-// Subtle tap/click feedback for buttons (no spoken voice).
+// Premium soft two-tone tap feedback for buttons (no spoken voice).
 let buttonClickAudio=null;
 document.addEventListener("click",function(event){
  const button=event.target.closest("button,[role='button']");
@@ -1048,19 +1048,21 @@ document.addEventListener("click",function(event){
   if(!buttonClickAudio)buttonClickAudio=new AudioCtx();
   const ctx=buttonClickAudio;
   if(ctx.state==="suspended")ctx.resume();
-  const oscillator=ctx.createOscillator();
-  const gain=ctx.createGain();
   const now=ctx.currentTime;
-  oscillator.type="sine";
-  oscillator.frequency.setValueAtTime(920,now);
-  oscillator.frequency.exponentialRampToValueAtTime(560,now+0.035);
-  gain.gain.setValueAtTime(0.0001,now);
-  gain.gain.exponentialRampToValueAtTime(0.045,now+0.004);
-  gain.gain.exponentialRampToValueAtTime(0.0001,now+0.045);
-  oscillator.connect(gain);
-  gain.connect(ctx.destination);
-  oscillator.start(now);
-  oscillator.stop(now+0.05);
+  const makeTap=(frequency,start,duration,volume,type)=>{
+   const oscillator=ctx.createOscillator();
+   const gain=ctx.createGain();
+   oscillator.type=type;
+   oscillator.frequency.setValueAtTime(frequency,now+start);
+   oscillator.frequency.exponentialRampToValueAtTime(Math.max(180,frequency*0.72),now+start+duration);
+   gain.gain.setValueAtTime(0.0001,now+start);
+   gain.gain.exponentialRampToValueAtTime(volume,now+start+0.004);
+   gain.gain.exponentialRampToValueAtTime(0.0001,now+start+duration);
+   oscillator.connect(gain);gain.connect(ctx.destination);
+   oscillator.start(now+start);oscillator.stop(now+start+duration+0.005);
+  };
+  makeTap(1180,0,0.055,0.065,"sine");
+  makeTap(760,0.018,0.075,0.028,"triangle");
  }catch(error){}
 },true);
 
