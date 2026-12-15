@@ -495,8 +495,11 @@ html,body{height:100%;min-height:100%;overflow:hidden}
  <div id="documentStatus" role="status">Files are generated in your browser; your document is not uploaded.</div>
 </section>
  <section class="videoStudio" id="videoStudio">
- <label for="videoPrompt">Describe your video (text-to-video style)</label>
- <textarea id="videoPrompt" placeholder="Example: A cinematic journey through space, stars, planets and the moon. Add a title and short scene captions..."></textarea>
+ <label for="videoPrompt">Video idea, reference link, or scene captions</label>
+ <textarea id="videoPrompt" placeholder="Paste a YouTube/Instagram link, describe the video you want, or leave blank to use the video already analysed in this chat..."></textarea>
+ <button class="videoCreate" type="button" id="generateVideoPlan">✨ Generate full script + master prompt</button>
+ <label for="videoScript">AI-generated script, voiceover &amp; scene plan</label>
+ <textarea id="videoScript" placeholder="Your complete script, voiceover, scene-by-scene directions and master prompt will appear here..." style="min-height:180px"></textarea>
  <div class="videoGrid">
   <div><label for="videoPhotos">Add photos (optional, multiple)</label><input id="videoPhotos" type="file" accept="image/*" multiple></div>
   <div><label for="videoMusic">Background music (optional)</label><input id="videoMusic" type="file" accept="audio/*"></div>
@@ -505,8 +508,8 @@ html,body{height:100%;min-height:100%;overflow:hidden}
   <div><label for="videoDuration">Video length</label><select id="videoDuration"><option value="10">10 seconds</option><option value="15" selected>15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
   <div><label>Output format</label><input value="WebM video · 720 × 1280" disabled></div>
  </div>
- <button class="videoCreate" type="button" id="makeVideo">✨ Create video</button>
- <div id="videoStatus" class="sub">Creates an animated video from your prompt, captions and optional photos/music. Runs on your device.</div>
+ <button class="videoCreate" type="button" id="makeVideo">🎞️ Create free video from scenes + photos</button>
+ <div id="videoStatus" class="sub">Script generation uses your available AI provider. Free local export animates captions/photos and optional music on this device; it is not Veo-generated footage.</div>
  <video id="videoResult" controls playsinline></video>
  <a id="videoDownload" download="nihal-ai-video.webm">⬇ Download your video</a>
 </section>
@@ -965,6 +968,36 @@ input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventD
 const videoModeBtn=document.getElementById("videoMode");
 const videoStudio=document.getElementById("videoStudio");
 videoModeBtn.onclick=()=>{videoStudio.classList.toggle("open");videoModeBtn.classList.toggle("active",videoStudio.classList.contains("open"));if(videoStudio.classList.contains("open"))videoStudio.scrollIntoView({behavior:"smooth",block:"nearest"});};
+document.getElementById("generateVideoPlan").onclick=async()=>{
+ const button=document.getElementById("generateVideoPlan"),statusEl=document.getElementById("videoStatus");
+ const brief=document.getElementById("videoPrompt").value.trim();
+ const linkMatch=brief.match(/https?:\\/\\/(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|shorts\\/|live\\/|embed\\/)[A-Za-z0-9_-]{11}[^\\s]*|youtu\\.be\\/[A-Za-z0-9_-]{11}[^\\s]*|instagram\\.com\\/(?:reel|reels|p|tv)\\/[^\\s]*)/i);
+ button.disabled=true;statusEl.classList.add("video-working");statusEl.textContent="Understanding your reference and preparing the full video package…";
+ try{
+  let context=messages.slice(-12).map(m=>({role:m.role==="assistant"?"assistant":"user",text:String(m.text||"").slice(0,4500)}));
+  if(linkMatch){
+   const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\\/$/,"");
+   const response=await fetch(apiBase+"/api/video",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:linkMatch[0]})});
+   const analysis=await response.json();if(!response.ok)throw new Error(analysis.error||"Reference video analyse nahi ho paya.");
+   context.push({role:"user",text:"Reference video link: "+linkMatch[0]});
+   context.push({role:"assistant",text:String(analysis.reply||"")});
+  }
+  const request="Create a complete, production-ready ORIGINAL video package using the current conversation and any reference-video analysis above. User's extra brief: "+(brief||"Use the video already analysed in this chat.")+
+  "\\n\\nReturn in the user's language and include: (1) concept and target audience, (2) 3 strong opening hooks, (3) a complete natural voiceover script with timing, (4) 6-12 numbered scenes with duration, visual/action, camera movement, on-screen text and sound direction, (5) one detailed MASTER VIDEO PROMPT for a video model, (6) image prompts for each scene, (7) editing timeline, transitions, sound/music and pacing, (8) title, description and tags. Make a fresh original adaptation, not a verbatim copy of copyrighted dialogue. Keep characters, setting and visual style consistent. Clearly label any detail that the reference transcript did not establish; never invent unseen reference footage. At the very end add a heading exactly 'ON-SCREEN CAPTIONS (ONE PER LINE):' followed by 6-12 short standalone caption lines only, then a heading 'MASTER VIDEO PROMPT:' with one copy-ready prompt.";
+  const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\\/$/,"");
+  const response=await fetch(apiBase+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:context,prompt:request,mode:"writing",search:false,studyMode:false})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"AI script generation failed.");
+  const script=String(data.reply||"").trim();if(!script)throw new Error("AI ne script return nahi ki.");
+  document.getElementById("videoScript").value=script;
+  const section=script.match(/ON-SCREEN CAPTIONS \\(ONE PER LINE\\):\\s*([\\s\\S]*?)(?=\\n\\s*(?:MASTER VIDEO PROMPT:|$))/i);
+  let captions=section?section[1].split(/\\r?\\n/).map(x=>x.replace(/^\\s*(?:[-*•]|\\d+[.)])\\s*/,"").trim()).filter(Boolean):[];
+  if(!captions.length)captions=[...script.matchAll(/(?:ON-SCREEN TEXT|CAPTION)\\s*:\\s*(.+)/gi)].map(x=>x[1].trim()).filter(Boolean);
+  if(captions.length)document.getElementById("videoPrompt").value=captions.slice(0,12).join("\\n");
+  messages.push({role:"assistant",text:script});save();render();
+  statusEl.textContent="Full script, scene plan and master prompt ready. Scene captions are loaded for free local video export.";
+ }catch(error){statusEl.textContent="Script generation failed: "+(error.message||"Please try again.");}
+ finally{button.disabled=false;statusEl.classList.remove("video-working");}
+};
 document.getElementById("makeVideo").onclick=async()=>{
  const prompt=document.getElementById("videoPrompt").value.trim();
  const photoFiles=Array.from(document.getElementById("videoPhotos").files||[]);
