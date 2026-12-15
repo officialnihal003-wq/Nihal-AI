@@ -803,10 +803,11 @@ app.post("/api/image", async (req, res) => {
       if (file.data.length > 11_200_000) return res.status(413).json({ error: "Reference image 8 MB se chhoti honi chahiye." });
     }
 
-    // Skip the extra prompt-refinement model call; it delayed every image request.
+    // Keep the user's actual topic as the source of truth; never invent a different scene.
     let textPrompt = rawPrompt;
     const lowerPrompt = rawPrompt.toLowerCase();
-    const isYouTubeThumbnail = /youtube\s*(?:video\\s*)?thumbnail|yt\s*thumbnail|\bthumbnail\b/i.test(lowerPrompt);
+    const isYouTubeThumbnail = /youtube\s*(?:video\s*)?thumbnail|yt\s*thumbnail|\bthumbnail\b/i.test(lowerPrompt);
+    const explicitlyRequestsPerson = /\b(girl|woman|lady|female|boy|man|male|person|people|face|portrait|creator|youtuber|character|human|ladki|aadmi|insaan|chehra|photo of me|my photo)\b/i.test(lowerPrompt);
     let width = 1024, height = 1024;
     if (/(thumbnail|banner|cover|landscape|youtube header|channel art|wallpaper)/i.test(lowerPrompt)) {
       width = 1280; height = 720;
@@ -814,7 +815,21 @@ app.post("/api/image", async (req, res) => {
       width = 768; height = 1280;
     }
     if (isYouTubeThumbnail) {
-      textPrompt += " Create a professional YouTube video thumbnail in a true 16:9 landscape composition (1280x720). Design for high click-through readability on a small mobile screen: one dominant expressive subject or focal object, strong foreground/background separation, dramatic but clean lighting, bold contrast, vivid controlled colours, clear visual hierarchy, and only short large readable text when the user requested wording or the topic clearly requires a headline. Keep all faces, objects and text safely inside the frame. Make the concept instantly understandable in under one second. Avoid tiny text, clutter, fake YouTube interface elements, borders, watermarks, unrelated logos, and generic template layouts. If a reference photo is attached, preserve the person's recognizable identity and use it as the main subject; do not replace their face with a different person.";
+      width = 1280; height = 720;
+      textPrompt += [
+        "YOUTUBE THUMBNAIL ART DIRECTION — STRICTLY FOLLOW THE USER'S SUBJECT AND TOPIC.",
+        "The original user prompt is the complete creative brief and has priority over every style suggestion. Depict the exact topic, objects, event, app, device, game, or concept the user named. Build the scene around those named elements; do not replace the topic with a generic stock-photo scene.",
+        "Do NOT add a girl, woman, female model, random person, face, portrait, influencer, or human character unless the original user explicitly asked for that person or a human subject. If no person was requested, the thumbnail must contain no people or faces at all.",
+        "Do not invent a new subject, story, location, prop, brand, logo, or text. Do not turn an informational/technology topic into a fashion, beauty, romance, lifestyle, or random portrait image.",
+        "Use a clear, specific visual metaphor only when it directly explains the stated topic. Make the main requested subject large and unmistakable, with 1–3 supporting elements maximum. Keep the composition uncluttered.",
+        "Professional high-end YouTube creator thumbnail, true 16:9 landscape, 1280x720 composition, crisp high-detail rendering, sharp focal point, clean edges, coherent perspective, realistic materials, dramatic studio lighting, strong subject separation, punchy but controlled contrast and colour grading, polished depth, mobile-first readability.",
+        "Use only headline wording explicitly supplied by the user. If no text was requested, do not add any text. Never generate gibberish, random labels, fake UI text, watermarks, or unrelated logos.",
+        "Keep important elements within safe margins. No square crop, no vertical poster layout, no collage, no tiny details, no blurry low-resolution output, no generic template.",
+        files.length ? "Use the attached reference image(s) faithfully for the requested subject; do not replace a referenced person or object." : "There is no reference image: follow the subject described in the prompt exactly."
+      ].join(" ");
+      if (!explicitlyRequestsPerson && !files.length) {
+        textPrompt += " HARD NEGATIVE CONSTRAINT: zero humans, zero women, zero girls, zero faces, zero portraits, zero human silhouettes.";
+      }
     }
 
     // Prefer Gemini image models for detailed composition and text fidelity.
