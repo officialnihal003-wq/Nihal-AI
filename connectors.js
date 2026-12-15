@@ -186,4 +186,55 @@ function registerConnectorRoutes(app) {
     catch (e) { res.status(502).json({ error: e.message }); }
   });
 }
-module.exports = { registerConnectorRoutes };
+
+const connectorFunctionDeclarations = [
+  { name: "list_github_repositories", description: "List repositories available to the connected GitHub account.", parameters: { type: "OBJECT", properties: {}, required: [] } },
+  { name: "get_youtube_channel", description: "Get the connected YouTube channel profile and statistics.", parameters: { type: "OBJECT", properties: {}, required: [] } },
+  { name: "search_google_drive", description: "Search files in the connected Google Drive by name.", parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "Words in the file name to search for." } }, required: ["query"] } },
+  { name: "list_google_calendar_events", description: "List upcoming events in the connected primary Google Calendar.", parameters: { type: "OBJECT", properties: {}, required: [] } },
+  { name: "list_gmail_messages", description: "List recent messages in the connected Gmail inbox.", parameters: { type: "OBJECT", properties: {}, required: [] } },
+  { name: "get_instagram_account", description: "Get the connected Instagram professional account profile.", parameters: { type: "OBJECT", properties: {}, required: [] } }
+];
+async function runConnectorTool(req, name, args = {}) {
+  if (name === "list_github_repositories") {
+    const t = tokenFor(req, "github");
+    if (!t?.accessToken) return { connected: false, message: "GitHub is not connected yet." };
+    const d = await jsonFetch("https://api.github.com/user/repos?sort=updated&per_page=30", { headers: { Authorization: "Bearer " + t.accessToken, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
+    return { repositories: d.map(x => ({ name: x.full_name, private: x.private, url: x.html_url, defaultBranch: x.default_branch })) };
+  }
+  if (name === "get_youtube_channel") {
+    const a = await googleAccess(req);
+    const d = await jsonFetch("https://youtube.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true", { headers: { Authorization: "Bearer " + a } });
+    return { channel: d.items?.[0] || null };
+  }
+  if (name === "search_google_drive") {
+    const a = await googleAccess(req), q = String(args.query || "").slice(0, 120);
+    const query = q ? "name contains '" + q.replace(/'/g, "\\'") + "' and trashed=false" : "trashed=false";
+    const d = await jsonFetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q: query, pageSize: "20", fields: "files(id,name,mimeType,modifiedTime,webViewLink)" }), { headers: { Authorization: "Bearer " + a } });
+    return { files: d.files || [] };
+  }
+  if (name === "list_google_calendar_events") {
+    const a = await googleAccess(req);
+    const d = await jsonFetch("https://www.googleapis.com/calendar/v3/calendars/primary/events?" + new URLSearchParams({ maxResults: "20", orderBy: "startTime", singleEvents: "true", timeMin: new Date().toISOString() }), { headers: { Authorization: "Bearer " + a } });
+    return { events: (d.items || []).map(x => ({ summary: x.summary, start: x.start, end: x.end, location: x.location, htmlLink: x.htmlLink })) };
+  }
+  if (name === "list_gmail_messages") {
+    const a = await googleAccess(req);
+    const list = await jsonFetch("https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10", { headers: { Authorization: "Bearer " + a } });
+    const messages = [];
+    for (const item of (list.messages || []).slice(0, 10)) {
+      const m = await jsonFetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(item.id) + "?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date", { headers: { Authorization: "Bearer " + a } });
+      const h = Object.fromEntries((m.payload?.headers || []).map(x => [x.name.toLowerCase(), x.value]));
+      messages.push({ id: m.id, snippet: m.snippet, subject: h.subject || "", from: h.from || "", date: h.date || "" });
+    }
+    return { messages };
+  }
+  if (name === "get_instagram_account") {
+    const t = tokenFor(req, "instagram");
+    if (!t?.accessToken) return { connected: false, message: "Instagram is not connected yet." };
+    return { account: await jsonFetch("https://graph.instagram.com/me?fields=id,username,account_type,media_count", { headers: { Authorization: "Bearer " + t.accessToken } }) };
+  }
+  return { error: "Unknown connector action." };
+}
+
+module.exports = { registerConnectorRoutes, connectorFunctionDeclarations, runConnectorTool };
