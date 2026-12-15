@@ -840,6 +840,7 @@ document.getElementById("capturePhoto").onclick=()=>{
   stopLiveCamera();
  }, "image/jpeg", .9);
 };
+document.getElementById("pickPhotos").onclick=()=>chooseFile("photos");
 document.getElementById("pickFiles").onclick=()=>chooseFile("file");
 document.getElementById("removeSelectedFile").onclick=clearSelectedAttachment;
 ["file","photos","camera"].forEach(id=>document.getElementById(id).addEventListener("change",e=>{
