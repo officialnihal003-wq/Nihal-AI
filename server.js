@@ -742,9 +742,10 @@ app.post("/api/image", async (req, res) => {
       if (file.data.length > 11_200_000) return res.status(413).json({ error: "Reference image 8 MB se chhoti honi chahiye." });
     }
 
-    // Keep image generation to one provider round-trip: a separate prompt-refinement AI call\n    // was adding up to several minutes before the actual image request.\n    let textPrompt = rawPrompt;
+    // Skip the extra prompt-refinement model call; it delayed every image request.
+    let textPrompt = rawPrompt;
     const lowerPrompt = rawPrompt.toLowerCase();
-    const isYouTubeThumbnail = /youtube\\s*(?:video\\s*)?thumbnail|yt\\s*thumbnail|\\bthumbnail\\b/i.test(lowerPrompt);
+    const isYouTubeThumbnail = /youtube\s*(?:video\\s*)?thumbnail|yt\s*thumbnail|\bthumbnail\b/i.test(lowerPrompt);
     let width = 1024, height = 1024;
     if (/(thumbnail|banner|cover|landscape|youtube header|channel art|wallpaper)/i.test(lowerPrompt)) {
       width = 1280; height = 720;
@@ -775,7 +776,7 @@ app.post("/api/image", async (req, res) => {
     const input = [{ type: "text", text: textPrompt }];
     if (files[0]) input.push({ type: "image", mime_type: files[0].mimeType, data: files[0].data });
     let lastError;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 1; attempt++) {
       try {
         const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
           method: "POST",
@@ -784,7 +785,7 @@ app.post("/api/image", async (req, res) => {
             model: "gemini-3.1-flash-image", input,
             response_format: { type: "image", mime_type: "image/png", aspect_ratio: width > height ? "16:9" : height > width ? "9:16" : "1:1", image_size: "1K" }
           }),
-          signal: AbortSignal.timeout(180000)
+          signal: AbortSignal.timeout(75000)
         });
         const data = await response.json();
         if (!response.ok) {
@@ -807,7 +808,7 @@ app.post("/api/image", async (req, res) => {
       const backup = await geminiRequest("gemini-3-pro-image", {
         contents: [{ role: "user", parts }],
         generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: width > height ? "16:9" : height > width ? "9:16" : "1:1", imageSize: "1K" } }
-      });
+      }, 65000);
       const imagePart = backup.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data);
       if (imagePart?.inlineData?.data) return res.json({ reply: "Image ready hai!", image: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png", provider: "gemini-image-backup" });
       throw new Error("Backup model ne image return nahi ki.");
