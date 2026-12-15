@@ -4,8 +4,62 @@ const sharp = require("sharp");
 const { registerConnectorRoutes, connectorFunctionDeclarations, runConnectorTool } = require("./connectors");
 
 const app = express();
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+// Basic browser security headers. Keep camera and microphone available to the app.
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()");
+  next();
+});
+
+// Per-IP limits protect paid/quota-limited AI endpoints from accidental or abusive bursts.
+const apiRateBuckets = new Map();
+function limitApiRequests({ windowMs, max, message }) {
+  return (req, res, next) => {
+    const key = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    let bucket = apiRateBuckets.get(key);
+    if (!bucket || now >= bucket.resetAt) {
+      bucket = { count: 0, resetAt: now + windowMs };
+      apiRateBuckets.set(key, bucket);
+    }
+    bucket.count += 1;
+    if (apiRateBuckets.size > 10000) {
+      for (const [ip, item] of apiRateBuckets) {
+        if (now >= item.resetAt) apiRateBuckets.delete(ip);
+      }
+    }
+    if (bucket.count > max) {
+      res.setHeader("Retry-After", String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))));
+      return res.status(429).json({ error: message });
+    }
+    next();
+  };
+}
+
 app.use(express.json({ limit: "18mb" }));
 app.use(express.static(path.join(__dirname, "public")));
+
+app.use("/api/chat", limitApiRequests({
+  windowMs: 60 * 1000, max: 30,
+  message: "Bahut zyada requests aa rahi hain. 1 minute baad dobara try karein."
+}));
+app.use("/api/tts", limitApiRequests({
+  windowMs: 60 * 1000, max: 40,
+  message: "Voice requests ki limit reach ho gayi. 1 minute baad try karein."
+}));
+app.use("/api/image", limitApiRequests({
+  windowMs: 60 * 60 * 1000, max: 12,
+  message: "Image requests ki hourly limit reach ho gayi. Thodi der baad try karein."
+}));
+app.use("/api/video", limitApiRequests({
+  windowMs: 60 * 60 * 1000, max: 20,
+  message: "Video analysis requests ki hourly limit reach ho gayi. Thodi der baad try karein."
+}));
 
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 const API_KEY = () => process.env.GEMINI_API_KEY;
