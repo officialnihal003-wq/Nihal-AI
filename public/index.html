@@ -908,16 +908,11 @@ async function send(text){
   if(videoRequest&&progressNode){progressNode.dataset.kind="youtube";progressNode.className="ai-progress op-youtube";const title=progressNode.querySelector(".progress-title"),sub=progressNode.querySelector(".progress-sub");if(title)title.firstChild.textContent="Understanding video";if(sub)sub.textContent="Accessing public video and audio";}
   let data;
   if(generateImage){
-   try{
-    if(progressNode){const sub=progressNode.querySelector(".progress-sub");if(sub)sub.textContent="Generating with Gemini 3 Pro Image · 2K";}
-    const lockedPuterPrompt = promptText + "\n\nSTRICT SUBJECT FIDELITY: Make exactly what the user asked for. Do not invent a woman, man, face, portrait, character, animal, logo, text, or unrelated scene unless explicitly requested. Preserve the original subject and requested composition.\nORIGINAL USER REQUEST: " + promptText;
-    data=await generateWithPuter(lockedPuterPrompt,attachments);
-   }catch(puterError){
-    if(progressNode){const sub=progressNode.querySelector(".progress-sub");if(sub)sub.textContent="Trying Nihal AI server image providers";}
-    const r=await fetch(apiBase+"/api/image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:promptText,attachments}),signal:AbortSignal.timeout(260000)});
-    const backup=await r.json();if(!r.ok)throw new Error(backup.error||puterError.message||"Image request failed");
-    data=backup;data.notice="Generated using Nihal AI server backup. "+(data.notice||"");
-   }
+   if(progressNode){const sub=progressNode.querySelector(".progress-sub");if(sub)sub.textContent="Trying free Nihal AI image providers";}
+   const r=await fetch(apiBase+"/api/image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:promptText,attachments}),signal:AbortSignal.timeout(260000)});
+   const generated=await r.json();
+   if(!r.ok)throw new Error(generated.error||"Free image providers are temporarily unavailable.");
+   data=generated;
   }else if(videoRequest){
    const createLikeIntent=/(?:\b(?:make|create|generate|write|build|produce)\b.{0,70}\b(?:video|script|same|similar|like this|style)\b|\b(?:is\s*tarah|isi\s*tarah|aise|aisa|same\s*new|similar|jaisi|jaisa)\b.{0,90}\b(?:video|script|bna|bana|banado|banao|create|make|new)\b|\b(?:video|script)\b.{0,70}\b(?:bna|bana|banado|banao|likh|chahiye|do)\b)/i.test(promptText);
    const vr=await fetch(apiBase+"/api/video",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:videoUrlMatch[0]})});
