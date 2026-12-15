@@ -885,11 +885,28 @@ async function send(text){
   const videoUrlMatch=!generateImage && text.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)[A-Za-z0-9_-]{11}[^\s]*|youtu\.be\/[A-Za-z0-9_-]{11}[^\s]*|instagram\.com\/(?:reel|reels|p|tv)\/[^\s]*)/i);
   const videoRequest=Boolean(videoUrlMatch);
   if(videoRequest&&progressNode){progressNode.dataset.kind="youtube";progressNode.className="ai-progress op-youtube";const title=progressNode.querySelector(".progress-title"),sub=progressNode.querySelector(".progress-sub");if(title)title.firstChild.textContent="Understanding video";if(sub)sub.textContent="Accessing public video and audio";}
-  const endpoint=generateImage?"/api/image":videoRequest?"/api/video":"/api/chat";
-  const payload=generateImage?{prompt:promptText,attachments}:videoRequest?{url:videoUrlMatch[0]}:{messages:messages.slice(0,-1),prompt:promptText,attachments,search:(searchMode||researchIntent),studyMode,mode:selectedMode,memoryNotes,customInstructions};
-  const r=await fetch(apiBase+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-  const data=await r.json();if(!r.ok)throw new Error(data.error||"Request failed");
-  messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[],notice:data.notice||data.note||"",imageNotSaved:false});save();status.textContent=generateImage?"Image ready · Nihal AI":(videoRequest?"Video analysis complete":(data.provider==="cloudflare-fallback"?"Ready · Backup AI":data.provider==="gemini"?"Ready · Gemini AI":(searchMode?"Research complete · Sources attached":"Ready · Nihal AI")));
+  let data;
+  if(generateImage){
+   const r=await fetch(apiBase+"/api/image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:promptText,attachments})});
+   data=await r.json();if(!r.ok)throw new Error(data.error||"Image request failed");
+  }else if(videoRequest){
+   const createLikeIntent=/(?:\b(?:make|create|generate|write|build|produce)\b.{0,70}\b(?:video|script|same|similar|like this|style)\b|\b(?:is\s*tarah|isi\s*tarah|aise|aisa|same\s*new|similar|jaisi|jaisa)\b.{0,90}\b(?:video|script|bna|bana|banado|banao|create|make|new)\b|\b(?:video|script)\b.{0,70}\b(?:bna|bana|banado|banao|likh|chahiye|do)\b)/i.test(promptText);
+   const vr=await fetch(apiBase+"/api/video",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:videoUrlMatch[0]})});
+   const vd=await vr.json();if(!vr.ok)throw new Error(vd.error||"Video analysis failed");
+   if(createLikeIntent){
+    if(progressNode){const t=progressNode.querySelector(".progress-title"),s=progressNode.querySelector(".progress-sub");if(t)t.firstChild.textContent="Creating your original video script";if(s)s.textContent="Building a fresh script from the reference analysis";}
+    const refContext="REFERENCE VIDEO ANALYSIS (ground truth; do not claim unseen visuals):\n"+String(vd.reply||"").slice(0,14000)+"\n\nReference title: "+String(vd.title||"Not available")+"\nReference link: "+videoUrlMatch[0]+"\nAnalysis limitation: "+String(vd.note||"")+"\n\nUSER REQUEST: "+promptText+"\n\nCreate a NEW, original video inspired by the reference. Deliver a strong hook, fresh full voiceover/script, scene-by-scene plan, captions, image prompts, one master video prompt, editing timeline, title, description and tags. Preserve the broad topic/pacing only; do not copy dialogue. Ground scene claims in available analysis and clearly label creative suggestions where visuals were not accessible. Reply in the user's language.";
+    const cr=await fetch(apiBase+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:messages.slice(0,-1),prompt:refContext,attachments:[],search:false,studyMode,mode:"writing",memoryNotes,customInstructions})});
+    data=await cr.json();if(!cr.ok)throw new Error(data.error||"Script generation failed");
+    data.notice="New script generated using the reference video's available analysis. "+String(vd.note||"");
+   }else{
+    data=vd;
+   }
+  }else{
+   const r=await fetch(apiBase+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:messages.slice(0,-1),prompt:promptText,attachments,search:(searchMode||researchIntent),studyMode,mode:selectedMode,memoryNotes,customInstructions})});
+   data=await r.json();if(!r.ok)throw new Error(data.error||"Request failed");
+  }
+  messages.push({role:"assistant",text:data.reply||"Done.",image:data.image||null,mimeType:data.mimeType||null,sources:data.sources||[],notice:data.notice||data.note||"",imageNotSaved:false});save();status.textContent=generateImage?"Image ready · Nihal AI":(videoRequest?(data.notice?"New video script ready":"Video analysis complete"):(data.provider==="cloudflare-fallback"?"Ready · Backup AI":data.provider==="gemini"?"Ready · Gemini AI":(searchMode?"Research complete · Sources attached":"Ready · Nihal AI")));
   if(speakReplies&&!generateImage)speak(data.reply||"");
  }catch(e){messages.push({role:"assistant",text:"Sorry, "+e.message});save();status.textContent="Something went wrong";if(voiceConversationActive){voiceWaitingForReply=false;setTimeout(startVoiceListening,700);}}
  finally{if(progressTimer)clearInterval(progressTimer);if(progressNode)progressNode.remove();document.body.classList.remove("ai-thinking");isSending=false;document.getElementById("send").disabled=false;input.focus()}
