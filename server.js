@@ -732,7 +732,10 @@ async function generatePollinationsImage(prompt, width, height, negativePrompt =
   // Legacy Classic endpoint: no API key or paid credits, but availability/rate limits
   // are controlled by Pollinations and may change without notice.
   const params = new URLSearchParams({
-    width: String(width), height: String(height), model: "flux", nologo: "true",
+    width: String(width), height: String(height),
+    // zimage was live-tested against the free FLUX alias: it respected the
+    // no-human constraint better; FLUX returned a random face and then HTTP 402.
+    model: "zimage", nologo: "true", enhance: "false", guidance_scale: "9",
     ...(negativePrompt ? { negative_prompt: negativePrompt } : {})
   });
   const endpoint = "https://image.pollinations.ai/prompt/" +
