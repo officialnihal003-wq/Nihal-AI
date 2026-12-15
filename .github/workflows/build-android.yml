@@ -70,6 +70,12 @@ jobs:
               s, count = re.subn(r'(<application\b[^>]*>)', lambda m: m.group(1) + '\n        ' + meta, s, count=1)
               if count != 1:
                   raise SystemExit('Could not find Android application tag in manifest')
+          callback = '<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="com.nihal.ai" android:host="login-callback" /></intent-filter>'
+          if 'com.nihal.ai" android:host="login-callback"' not in s:
+              activity = re.search(r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>)([\s\S]*?)(</activity>)', s)
+              if not activity:
+                  raise SystemExit("Could not find MainActivity for OAuth deep link")
+              s = s[:activity.start(3)] + callback + s[activity.start(3):]
           p.write_text(s)
           PY
       - name: Sync Capacitor
