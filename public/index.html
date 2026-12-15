@@ -971,28 +971,28 @@ videoModeBtn.onclick=()=>{videoStudio.classList.toggle("open");videoModeBtn.clas
 document.getElementById("generateVideoPlan").onclick=async()=>{
  const button=document.getElementById("generateVideoPlan"),statusEl=document.getElementById("videoStatus");
  const brief=document.getElementById("videoPrompt").value.trim();
- const linkMatch=brief.match(/https?:\\/\\/(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|shorts\\/|live\\/|embed\\/)[A-Za-z0-9_-]{11}[^\\s]*|youtu\\.be\\/[A-Za-z0-9_-]{11}[^\\s]*|instagram\\.com\\/(?:reel|reels|p|tv)\\/[^\\s]*)/i);
+ const linkMatch=brief.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)[A-Za-z0-9_-]{11}[^\s]*|youtu\.be\/[A-Za-z0-9_-]{11}[^\s]*|instagram\.com\/(?:reel|reels|p|tv)\/[^\s]*)/i);
  button.disabled=true;statusEl.classList.add("video-working");statusEl.textContent="Understanding your reference and preparing the full video package…";
  try{
   let context=messages.slice(-12).map(m=>({role:m.role==="assistant"?"assistant":"user",text:String(m.text||"").slice(0,4500)}));
   if(linkMatch){
-   const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\\/$/,"");
+   const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\/$/,"");
    const response=await fetch(apiBase+"/api/video",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:linkMatch[0]})});
    const analysis=await response.json();if(!response.ok)throw new Error(analysis.error||"Reference video analyse nahi ho paya.");
    context.push({role:"user",text:"Reference video link: "+linkMatch[0]});
    context.push({role:"assistant",text:String(analysis.reply||"")});
   }
   const request="Create a complete, production-ready ORIGINAL video package using the current conversation and any reference-video analysis above. User's extra brief: "+(brief||"Use the video already analysed in this chat.")+
-  "\\n\\nReturn in the user's language and include: (1) concept and target audience, (2) 3 strong opening hooks, (3) a complete natural voiceover script with timing, (4) 6-12 numbered scenes with duration, visual/action, camera movement, on-screen text and sound direction, (5) one detailed MASTER VIDEO PROMPT for a video model, (6) image prompts for each scene, (7) editing timeline, transitions, sound/music and pacing, (8) title, description and tags. Make a fresh original adaptation, not a verbatim copy of copyrighted dialogue. Keep characters, setting and visual style consistent. Clearly label any detail that the reference transcript did not establish; never invent unseen reference footage. At the very end add a heading exactly 'ON-SCREEN CAPTIONS (ONE PER LINE):' followed by 6-12 short standalone caption lines only, then a heading 'MASTER VIDEO PROMPT:' with one copy-ready prompt.";
-  const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\\/$/,"");
+  "\n\nReturn in the user's language and include: (1) concept and target audience, (2) 3 strong opening hooks, (3) a complete natural voiceover script with timing, (4) 6-12 numbered scenes with duration, visual/action, camera movement, on-screen text and sound direction, (5) one detailed MASTER VIDEO PROMPT for a video model, (6) image prompts for each scene, (7) editing timeline, transitions, sound/music and pacing, (8) title, description and tags. Make a fresh original adaptation, not a verbatim copy of copyrighted dialogue. Keep characters, setting and visual style consistent. Clearly label any detail that the reference transcript did not establish; never invent unseen reference footage. At the very end add a heading exactly 'ON-SCREEN CAPTIONS (ONE PER LINE):' followed by 6-12 short standalone caption lines only, then a heading 'MASTER VIDEO PROMPT:' with one copy-ready prompt.";
+  const apiBase=(localStorage.getItem("nihal-api-url")||"").replace(/\/$/,"");
   const response=await fetch(apiBase+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:context,prompt:request,mode:"writing",search:false,studyMode:false})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||"AI script generation failed.");
   const script=String(data.reply||"").trim();if(!script)throw new Error("AI ne script return nahi ki.");
   document.getElementById("videoScript").value=script;
-  const section=script.match(/ON-SCREEN CAPTIONS \\(ONE PER LINE\\):\\s*([\\s\\S]*?)(?=\\n\\s*(?:MASTER VIDEO PROMPT:|$))/i);
-  let captions=section?section[1].split(/\\r?\\n/).map(x=>x.replace(/^\\s*(?:[-*•]|\\d+[.)])\\s*/,"").trim()).filter(Boolean):[];
-  if(!captions.length)captions=[...script.matchAll(/(?:ON-SCREEN TEXT|CAPTION)\\s*:\\s*(.+)/gi)].map(x=>x[1].trim()).filter(Boolean);
-  if(captions.length)document.getElementById("videoPrompt").value=captions.slice(0,12).join("\\n");
+  const section=script.match(/ON-SCREEN CAPTIONS \(ONE PER LINE\):\s*([\s\S]*?)(?=\n\s*(?:MASTER VIDEO PROMPT:|$))/i);
+  let captions=section?section[1].split(/\r?\n/).map(x=>x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/,"").trim()).filter(Boolean):[];
+  if(!captions.length)captions=[...script.matchAll(/(?:ON-SCREEN TEXT|CAPTION)\s*:\s*(.+)/gi)].map(x=>x[1].trim()).filter(Boolean);
+  if(captions.length)document.getElementById("videoPrompt").value=captions.slice(0,12).join("\n");
   messages.push({role:"assistant",text:script});save();render();
   statusEl.textContent="Full script, scene plan and master prompt ready. Scene captions are loaded for free local video export.";
  }catch(error){statusEl.textContent="Script generation failed: "+(error.message||"Please try again.");}
