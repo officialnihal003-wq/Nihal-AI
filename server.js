@@ -235,6 +235,7 @@ app.post("/api/chat", async (req, res) => {
       } catch (geminiError) {
         if (attachments.length || !CLOUDFLARE_ACCOUNT_ID() || !CLOUDFLARE_API_TOKEN() ||
             (!isGeminiQuotaError(geminiError) && (geminiError.status || 500) < 500)) throw geminiError;
+        console.error("Gemini chat request failed:", JSON.stringify({ status: geminiError.status || null, message: String(geminiError.message || "unknown").slice(0, 500) }));
         console.warn("Gemini unavailable; switching chat to Cloudflare Workers AI.");
       }
     } else if (attachments.length) {
