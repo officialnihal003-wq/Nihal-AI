@@ -1114,6 +1114,32 @@ app.get("/api/diagnostics/image-ratio", async (_req, res) => {
   }
 });
 
+app.get("/api/diagnostics/live-image-provider", async (_req, res) => {
+  try {
+    const prompt = "Create a professional cinematic YouTube horror thumbnail, wide horizontal 16:9 landscape. An abandoned Victorian mansion beneath a giant blood-red moon, dark forest, purple fog, no people, no text, no watermark. Keep the full mansion and moon visible.";
+    const generated = await generateGrexLabsImage(prompt, 1280, 720);
+    const source = Buffer.from(generated.image, "base64");
+    const sourceMeta = await sharp(source).metadata();
+    const mockRes = { json(value) { this.value = value; return value; }, status(code) { this.statusCode = code; return this; } };
+    await sendGeneratedImage(mockRes, { image: generated.image, mimeType: generated.mimeType, provider: "grexlabs-live-test" }, prompt, 1280, 720);
+    if (mockRes.statusCode && mockRes.statusCode !== 200) return res.status(mockRes.statusCode).json({ ok: false, provider: "grexlabs", sourceDimensions: sourceMeta.width + "x" + sourceMeta.height, error: mockRes.value?.error || "Post-processing failed" });
+    const final = Buffer.from(mockRes.value.image, "base64");
+    const finalMeta = await sharp(final).metadata();
+    return res.status(200).json({
+      ok: finalMeta.width === 1280 && finalMeta.height === 720,
+      provider: "grexlabs",
+      sourceDimensions: sourceMeta.width + "x" + sourceMeta.height,
+      outputDimensions: finalMeta.width + "x" + finalMeta.height,
+      aspectRatio: (finalMeta.width / finalMeta.height).toFixed(4),
+      mimeType: "image/png",
+      providerQuotaUsed: true
+    });
+  } catch (error) {
+    console.error("LIVE_IMAGE_PROVIDER_TEST_FAILED", error.message || "unknown");
+    return res.status(502).json({ ok: false, provider: "grexlabs", error: error.message || "Provider test failed" });
+  }
+});
+
 app.post("/api/image", async (req, res) => {
   try {
     // A free public image provider is also available as a last-resort route,
