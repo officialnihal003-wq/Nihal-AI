@@ -205,7 +205,7 @@ app.post("/api/chat", async (req, res) => {
 
     // Deterministically route explicit GitHub repository-list requests through the
     // authenticated connector instead of relying on the model to choose a function call.
-    if (/(?:github|git\\s*hub).*(?:repos?|repositories)|(?:repos?|repositories).*(?:github|list|show|dikha|bata|mere)/i.test(String(prompt || ""))) {
+    if (/(?:^(?:\\s*)(?:list|show|get|fetch|dikha|bata)|(?:mere|my)\\s+(?:github\\s+)?(?:repos?|repositories)\\s+(?:list|dikha|bata|show)|(?:github|git\\s*hub)\\s+(?:repos?|repositories)\\s+(?:list|dikha|bata|show))/i.test(String(prompt || "")) && !/(?:read|open|edit|update|change|modify|add|append|create|commit|file|readme|code)/i.test(String(prompt || ""))) {
       const result = await runConnectorTool(req, "list_github_repositories", {}, res, false);
       if (result?.connected === false) {
         return res.json({ reply: "GitHub account is not connected in this browser session. Please reconnect GitHub from Connectors.", provider: "connector" });
