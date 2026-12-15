@@ -893,6 +893,9 @@ async function send(text){
 }
 document.getElementById("form").addEventListener("submit",e=>{e.preventDefault();if(!isSending)send()});
 const imageModeBtn=document.getElementById("imageMode"),searchModeBtn=document.getElementById("searchMode"),studyModeBtn=document.getElementById("studyMode"),voiceModeBtn=document.getElementById("voiceMode"),speakModeBtn=document.getElementById("speakMode");
+const youtubeModeBtn=document.getElementById("youtubeMode");
+let youtubeAnalyzerMode=false;
+youtubeModeBtn.onclick=()=>{youtubeAnalyzerMode=!youtubeAnalyzerMode;youtubeModeBtn.classList.toggle("active",youtubeAnalyzerMode);input.placeholder=youtubeAnalyzerMode?"Paste a public YouTube video or Shorts link...":"Message Nihal AI...";status.textContent=youtubeAnalyzerMode?"YouTube Analyzer enabled · Paste a video link":"YouTube Analyzer disabled";if(youtubeAnalyzerMode){plusMenu.classList.remove("open");input.focus();}};
 document.querySelectorAll("[data-skill]").forEach(button=>button.addEventListener("click",()=>{selectedMode=button.dataset.skill||"auto";document.querySelectorAll("[data-skill]").forEach(item=>item.classList.toggle("active",item===button));const names={auto:"Automatic assistant mode",writing:"Writing mode enabled",code:"Coding mode enabled",hook:"Hook writing mode enabled",deep:"Deep analysis mode enabled",plan:"Planning mode enabled",analyze:"Analysis mode enabled"};status.textContent=names[selectedMode]||"Automatic assistant mode";}));
 const fileQuickBtn=document.getElementById("fileQuick");if(fileQuickBtn)fileQuickBtn.onclick=()=>chooseFile("file");
 if(imageModeBtn)imageModeBtn.onclick=()=>{imageMode=!imageMode;imageModeBtn.classList.toggle("active",imageMode);input.placeholder=imageMode?"Describe an image to create or edit...":"Message Nihal AI...";status.textContent=imageMode?"Image creation mode":"AI assistant";};
