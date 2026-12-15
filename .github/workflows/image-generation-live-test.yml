@@ -1,0 +1,64 @@
+name: Image generation live test
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/image-generation-live-test.yml
+  workflow_dispatch:
+jobs:
+  image-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate and inspect YouTube thumbnail through production API
+        env:
+          IMAGE_API_URL: https://nihal-ai-node.onrender.com/api/image
+        run: |
+          python - <<'PY'
+          import os, json, base64, urllib.request
+          from PIL import Image
+          prompt = ("YouTube thumbnail: a three-digit vault password puzzle. "
+                    "Show a large metallic vault keypad with glowing digits 3 7 2, "
+                    "dramatic blue lighting, clean uncluttered composition. "
+                    "No people, no faces. Exact headline text: CAN YOU CRACK IT?")
+          payload = json.dumps({"prompt": prompt, "attachments": []}).encode()
+          req = urllib.request.Request(os.environ["IMAGE_API_URL"], data=payload,
+              headers={"Content-Type": "application/json"}, method="POST")
+          try:
+              with urllib.request.urlopen(req, timeout=210) as response:
+                  raw = response.read()
+                  print("HTTP_STATUS:", response.status)
+          except Exception as e:
+              print("API_REQUEST_FAILED:", repr(e))
+              raise
+          data = json.loads(raw)
+          if "error" in data:
+              raise RuntimeError("IMAGE_API_ERROR: " + str(data["error"]))
+          image_data = data.get("image")
+          if not image_data:
+              raise RuntimeError("API returned no image payload")
+          image_bytes = base64.b64decode(image_data)
+          with open("thumbnail-test.png", "wb") as f:
+              f.write(image_bytes)
+          im = Image.open("thumbnail-test.png")
+          print("PROVIDER:", data.get("provider", "unknown"))
+          print("MIME_TYPE:", data.get("mimeType", "unknown"))
+          print("IMAGE_FORMAT:", im.format)
+          print("IMAGE_SIZE:", im.size)
+          print("ASPECT_RATIO:", round(im.width / im.height, 4))
+          print("FILE_BYTES:", len(image_bytes))
+          if im.width <= im.height:
+              raise RuntimeError("Expected landscape YouTube thumbnail, got non-landscape image")
+          print("RESULT: IMAGE GENERATED AND DECODED SUCCESSFULLY")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nihal-ai-thumbnail-live-test
+          path: thumbnail-test.png
+          if-no-files-found: ignore
+          retention-days: 3
