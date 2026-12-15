@@ -961,7 +961,13 @@ function closeCloudAuth(){document.getElementById("cloudAuthModal").hidden=true;
 async function initCloudSync(){
 document.getElementById("cloudAuthClose").onclick=closeCloudAuth;
  document.getElementById("cloudAuthModal").addEventListener("click",e=>{if(e.target.id==="cloudAuthModal")closeCloudAuth()});
- document.getElementById("cloudGoogleSignIn").onclick=async()=>{\n if(!cloudClient){cloudStatus("Cloud setup pending. Supabase URL aur anon key configure karo.");return;}\n cloudStatus("Google account selection opening…");\n const {error}=await cloudClient.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin}});\n if(error)cloudStatus("Google sign-in error: "+error.message);\n };\n document.getElementById("cloudSignIn").onclick=async()=>{
+ document.getElementById("cloudGoogleSignIn").onclick=async()=>{
+ if(!cloudClient){cloudStatus("Cloud setup pending. Supabase URL aur anon key configure karo.");return;}
+ cloudStatus("Google account selection opening…");
+ const {error}=await cloudClient.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin}});
+ if(error)cloudStatus("Google sign-in error: "+error.message);
+ };
+ document.getElementById("cloudSignIn").onclick=async()=>{
   if(!cloudClient){cloudStatus("Cloud setup pending. Supabase project URL aur anon key configure karni hogi.");return;}
   const email=document.getElementById("cloudEmail").value.trim(),password=document.getElementById("cloudPassword").value;
   if(!email||!password){cloudStatus("Email aur password enter karo.");return;}
