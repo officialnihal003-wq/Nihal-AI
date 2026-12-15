@@ -409,6 +409,15 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
 .scheduleItem strong{display:block;font-size:12px;overflow-wrap:anywhere}
 .scheduleItem small{display:block;color:#aeb4bd;font-size:10px;margin:5px 0}
 .scheduleItem button{border:0;background:transparent;color:#ffb4b4;padding:4px 0;font-size:11px}
+
+#sidebarPlugins{display:none;overflow-y:auto;min-height:0;flex:1}
+#sidebarPlugins.open{display:block}
+.pluginCard{border:1px solid #41454c;border-radius:11px;background:#23252a;padding:10px;margin:7px 0}
+.pluginHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pluginHead strong{font-size:12px}
+.pluginCard p{margin:5px 0;color:#b9bec8;font-size:10px;line-height:1.45}
+.pluginCard button{border:1px solid #555b66;border-radius:8px;background:#30343b;color:#eee;padding:6px 9px;font-size:10px}
+.pluginStatus{font-size:9px;color:#aeb4bd}
 </style></head>
 <body><div class="app">
 <header><button type="button" id="sidebarToggle" aria-label="Open menu">☰</button><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
@@ -417,10 +426,12 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
 <button type="button" class="sidebarAction primary" id="sidebarNewChat">＋ New chat</button>
 <button type="button" class="sidebarAction" id="sidebarImages">▧ Image Library</button>
 <button type="button" class="sidebarAction" id="sidebarSchedules">◷ Scheduled Tasks</button>
+<button type="button" class="sidebarAction" id="sidebarPlugins">🧩 Plugins</button>
 <input id="sidebarSearch" type="search" placeholder="Search chats..." aria-label="Search chats">
 <div class="sidebarSectionTitle" id="sidebarHistoryTitle">RECENT CHATS</div>
 <div id="sidebarChats"></div>
 <div id="sidebarImageLibrary"><div class="sidebarSectionTitle">YOUR GENERATED IMAGES</div><div id="imageLibraryGrid" class="imageLibraryGrid"></div></div>
+<div id="sidebarPlugins"><div class="sidebarSectionTitle">PLUGIN CENTER</div><div id="pluginCards"></div></div>
 <div id="sidebarSchedules"><div class="sidebarSectionTitle">SCHEDULED TASKS · FREE</div><form class="scheduleForm" id="scheduleForm"><input id="scheduleTitle" maxlength="100" placeholder="Reminder title" required><input id="scheduleAt" type="datetime-local" required><select id="scheduleRepeat"><option value="once">Only once</option><option value="daily">Repeat daily</option></select><button type="submit">＋ Save reminder</button><small style="color:#aeb4bd;line-height:1.45">Reminders run on this device while Nihal AI is open. Browser notification permission may be required.</small></form><div id="scheduleList"></div></div>
 <div class="sidebarFooter">
 <button type="button" class="sidebarAction" id="sidebarProjects">＋ Projects</button>
@@ -522,6 +533,23 @@ function saveScheduledTasks(){try{localStorage.setItem(scheduleStoreKey,JSON.str
 function showScheduleView(){document.getElementById("sidebarChats").classList.add("hidden");document.getElementById("sidebarImageLibrary").classList.remove("open");document.getElementById("sidebarHistoryTitle").textContent="SCHEDULED TASKS";document.getElementById("sidebarSchedules").classList.add("open");document.getElementById("sidebarImages").textContent="▧ Image Library";renderScheduledTasks();}
 function renderScheduledTasks(){const list=document.getElementById("scheduleList");if(!list)return;list.innerHTML="";if(!scheduledTasks.length){const empty=document.createElement("div");empty.className="imageLibraryEmpty";empty.textContent="Abhi koi reminder nahi hai. Upar se naya schedule banao.";list.appendChild(empty);return;}scheduledTasks.slice().sort((a,b)=>a.at-b.at).forEach(task=>{const item=document.createElement("div");item.className="scheduleItem";const title=document.createElement("strong");title.textContent=task.title;const meta=document.createElement("small");meta.textContent=new Date(task.at).toLocaleString()+" · "+(task.repeat==="daily"?"Daily":"One time");const remove=document.createElement("button");remove.type="button";remove.textContent="Delete reminder";remove.onclick=()=>{scheduledTasks=scheduledTasks.filter(x=>x.id!==task.id);saveScheduledTasks();renderScheduledTasks();};item.append(title,meta,remove);list.appendChild(item);});}
 document.getElementById("sidebarSchedules").onclick=showScheduleView;
+
+const pluginDefinitions=[
+{id:"web",name:"Web Research",description:"Search-enabled answers for current information.",target:"searchMode",builtIn:true},
+{id:"youtube",name:"YouTube Analyzer",description:"Analyze supported YouTube links and video transcripts.",target:"youtubeMode",builtIn:true},
+{id:"voice",name:"Voice Assistant",description:"Speak to Nihal AI and hear spoken replies.",target:"voiceMode",builtIn:true},
+{id:"read",name:"Read Replies",description:"Listen to assistant responses aloud.",target:"speakMode",builtIn:true},
+{id:"video",name:"Video Studio",description:"Create local animated videos from prompts and photos.",target:"videoMode",builtIn:true},
+{id:"gmail",name:"Gmail",description:"Email reading and sending requires secure Google OAuth authorization.",external:true},
+{id:"calendar",name:"Google Calendar",description:"View and create calendar events requires secure Google OAuth authorization.",external:true},
+{id:"drive",name:"Google Drive",description:"Search and access Drive files requires secure Google OAuth authorization.",external:true}
+];
+let pluginStates={};try{pluginStates=JSON.parse(localStorage.getItem("nihal-ai-plugins")||"{}")||{};}catch{}
+function showPluginView(){document.getElementById("sidebarChats").classList.add("hidden");document.getElementById("sidebarImageLibrary").classList.remove("open");document.getElementById("sidebarSchedules").classList.remove("open");document.getElementById("sidebarHistoryTitle").textContent="PLUGINS";document.getElementById("sidebarPlugins").classList.add("open");document.getElementById("sidebarImages").textContent="▧ Image Library";renderPluginCards();}
+function renderPluginCards(){const host=document.getElementById("pluginCards");if(!host)return;host.innerHTML="";pluginDefinitions.forEach(p=>{const card=document.createElement("div");card.className="pluginCard";const head=document.createElement("div");head.className="pluginHead";const name=document.createElement("strong");name.textContent=p.name;const state=document.createElement("span");state.className="pluginStatus";state.textContent=p.external?"SETUP REQUIRED":(pluginStates[p.id]===false?"DISABLED":"ENABLED");head.append(name,state);const desc=document.createElement("p");desc.textContent=p.description;card.append(head,desc);const button=document.createElement("button");button.type="button";if(p.external){button.textContent="OAuth setup needed";button.disabled=true;button.title="This integration will be enabled after OAuth credentials and consent are configured."; }else{button.textContent=pluginStates[p.id]===false?"Enable plugin":"Disable plugin";button.onclick=()=>{pluginStates[p.id]=pluginStates[p.id]===false;localStorage.setItem("nihal-ai-plugins",JSON.stringify(pluginStates));applyPluginStates();renderPluginCards();};}card.append(button);host.append(card);});}
+function applyPluginStates(){pluginDefinitions.filter(p=>p.builtIn).forEach(p=>{const button=document.getElementById(p.target);if(button){const enabled=pluginStates[p.id]!==false;button.disabled=!enabled;button.style.opacity=enabled?"1":".4";button.title=enabled?"Plugin enabled":"Enable this plugin in the Plugins menu";}});}
+document.getElementById("sidebarPlugins").onclick=showPluginView;applyPluginStates();
+
 document.getElementById("scheduleForm").addEventListener("submit",async e=>{e.preventDefault();const title=document.getElementById("scheduleTitle").value.trim(),at=new Date(document.getElementById("scheduleAt").value).getTime(),repeat=document.getElementById("scheduleRepeat").value;if(!title||!Number.isFinite(at)||at<=Date.now()){status.textContent="Future date aur time select karo.";return;}if("Notification" in window&&Notification.permission==="default"){try{await Notification.requestPermission();}catch{}}scheduledTasks.push({id:makeId(),title,at,repeat});saveScheduledTasks();e.target.reset();renderScheduledTasks();status.textContent="Reminder saved on this device."});
 function checkScheduledTasks(){const now=Date.now();let changed=false;scheduledTasks.forEach(task=>{if(task.at<=now){if(!task.lastNotified||now-task.lastNotified>60000){if("Notification" in window&&Notification.permission==="granted"){try{new Notification("Nihal AI Reminder",{body:task.title,tag:"nihal-"+task.id});}catch{}}else{status.textContent="⏰ Reminder: "+task.title;}task.lastNotified=now;changed=true;}if(task.repeat==="daily"){do{task.at+=86400000;}while(task.at<=now);task.lastNotified=0;changed=true;}else{task.done=true;}}});if(scheduledTasks.some(x=>x.done)){scheduledTasks=scheduledTasks.filter(x=>!x.done);changed=true;}if(changed){saveScheduledTasks();if(document.getElementById("sidebarSchedules").classList.contains("open"))renderScheduledTasks();}}
 setInterval(checkScheduledTasks,15000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkScheduledTasks();});
