@@ -703,7 +703,7 @@ voiceModeBtn.onclick=()=>{
  voiceConversationActive=true;voiceWaitingForReply=false;speakReplies=true;speakModeBtn.classList.add("active");startVoiceListening();
 };
 document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.prompt)));
-document.getElementById("clear").onclick=()=>{messages=[];localStorage.removeItem("nihal-chat");render()};
+document.getElementById("clear").onclick=()=>{if(!messages.length){status.textContent="Chat pehle se empty hai.";return;}messages=[];activeSession=chatSessions.find(x=>x.id===activeChatId)||activeSession;activeSession.messages=[];activeSession.updated=Date.now();persistWorkspace();localStorage.removeItem("nihal-chat");render();renderChatLibrary();status.textContent="Current chat cleared · Chat history updated.";};
 input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();if(!isSending)send()}});
 
 const videoModeBtn=document.getElementById("videoMode");
