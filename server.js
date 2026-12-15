@@ -975,10 +975,6 @@ function extractAdCopy(prompt, label) {
   const match = String(prompt || "").match(new RegExp(label + "\\s*:\\s*[\"“]([^\"”\\n]{1,100})[\"”]", "i"));
   return match ? match[1].trim() : "";
 }
-async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, targetHeight = 1024) {");
-  const match = String(prompt || "").match(new RegExp(escaped + "\\s*:\\s*[\"“]([^\"”\\n]{1,100})[\"”]", "i"));
-  return match ? match[1].trim() : "";
-}
 async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, targetHeight = 1024) {
   try {
     const isYoutubeBanner = /youtube/i.test(rawPrompt) && /(banner|channel|cover|header)/i.test(rawPrompt);
