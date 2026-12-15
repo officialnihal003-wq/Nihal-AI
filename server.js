@@ -735,7 +735,7 @@ async function generatePollinationsImage(prompt, width, height, negativePrompt =
     width: String(width), height: String(height),
     // zimage was live-tested against the free FLUX alias: it respected the
     // no-human constraint better; FLUX returned a random face and then HTTP 402.
-    model: "zimage", nologo: "true", enhance: "false", guidance_scale: "9",
+    model: "zimage", nologo: "true", enhance: "false", guidance_scale: "9", seed: String(Date.now()),
     ...(negativePrompt ? { negative_prompt: negativePrompt } : {})
   });
   const endpoint = "https://image.pollinations.ai/prompt/" +
