@@ -1037,5 +1037,32 @@ async function syncCloudNow(){
 }
 initCloudSync();
 
+// Subtle tap/click feedback for buttons (no spoken voice).
+let buttonClickAudio=null;
+document.addEventListener("click",function(event){
+ const button=event.target.closest("button,[role='button']");
+ if(!button||button.disabled||button.getAttribute("aria-disabled")==="true")return;
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  if(!buttonClickAudio)buttonClickAudio=new AudioCtx();
+  const ctx=buttonClickAudio;
+  if(ctx.state==="suspended")ctx.resume();
+  const oscillator=ctx.createOscillator();
+  const gain=ctx.createGain();
+  const now=ctx.currentTime;
+  oscillator.type="sine";
+  oscillator.frequency.setValueAtTime(920,now);
+  oscillator.frequency.exponentialRampToValueAtTime(560,now+0.035);
+  gain.gain.setValueAtTime(0.0001,now);
+  gain.gain.exponentialRampToValueAtTime(0.045,now+0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001,now+0.045);
+  oscillator.connect(gain);
+  gain.connect(ctx.destination);
+  oscillator.start(now);
+  oscillator.stop(now+0.05);
+ }catch(error){}
+},true);
+
 render();renderChatLibrary();renderImageLibrary();
 </script></body></html>
