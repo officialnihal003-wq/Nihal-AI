@@ -82,7 +82,7 @@ async function groqChat(messages, maxTokens = 1100) {
     method: "POST",
     headers: { "Authorization": "Bearer " + GROQ_API_KEY(), "Content-Type": "application/json" },
     body: JSON.stringify({ model: GROQ_CHAT_MODEL, messages: compactMessages, temperature: 0.65, max_completion_tokens: Math.min(1800, Math.max(700, maxTokens)) }),
-    signal: AbortSignal.timeout(90000)
+    signal: AbortSignal.timeout(50000)
   });
   const data = await response.json();
   if (!response.ok) {
@@ -118,7 +118,7 @@ async function groqVisionChat(contents) {
     method: "POST",
     headers: { "Authorization": "Bearer " + GROQ_API_KEY(), "Content-Type": "application/json" },
     body: JSON.stringify({ model: "qwen/qwen3.8-27b", messages, temperature: 0.3, max_completion_tokens: 4096 }),
-    signal: AbortSignal.timeout(90000)
+    signal: AbortSignal.timeout(50000)
   });
   const data = await response.json();
   if (!response.ok) {
@@ -165,7 +165,7 @@ async function cloudflareChat(messages) {
       "Content-Type": "application/json"
     },
     body: JSON.stringify({ messages }),
-    signal: AbortSignal.timeout(120000)
+    signal: AbortSignal.timeout(65000)
   });
   const data = await response.json();
   if (!response.ok || data.success === false) {
@@ -713,7 +713,7 @@ async function generateCloudflareImage(textPrompt, files, width, height) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Authorization": "Bearer " + CLOUDFLARE_API_TOKEN() },
-    body: form, signal: AbortSignal.timeout(240000)
+    body: form, signal: AbortSignal.timeout(90000)
   });
   const data = await response.json();
   if (!response.ok || data.success === false || !data.result?.image) {
@@ -742,7 +742,7 @@ app.post("/api/image", async (req, res) => {
       if (file.data.length > 11_200_000) return res.status(413).json({ error: "Reference image 8 MB se chhoti honi chahiye." });
     }
 
-    let textPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
+    // Keep image generation to one provider round-trip: a separate prompt-refinement AI call\n    // was adding up to several minutes before the actual image request.\n    let textPrompt = rawPrompt;
     const lowerPrompt = rawPrompt.toLowerCase();
     const isYouTubeThumbnail = /youtube\\s*(?:video\\s*)?thumbnail|yt\\s*thumbnail|\\bthumbnail\\b/i.test(lowerPrompt);
     let width = 1024, height = 1024;
