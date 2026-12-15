@@ -731,7 +731,16 @@ async function extractDocument(file){
  }
  throw new Error("Ye file type supported nahi hai.");
 }
-document.getElementById("attach").onclick=()=>document.getElementById("plusMenu").classList.toggle("open");
+const attachButton=document.getElementById("attach");
+const plusMenu=document.getElementById("plusMenu");
+attachButton.onclick=()=>plusMenu.classList.toggle("open");
+// Close the attachment/tools menu when the user taps anywhere outside it.
+document.addEventListener("click",event=>{
+ if(!event.target.closest(".plusWrap"))plusMenu.classList.remove("open");
+});
+document.addEventListener("keydown",event=>{
+ if(event.key==="Escape")plusMenu.classList.remove("open");
+});
 let selectedPreviewUrl=null;
 function clearSelectedAttachment(){
  selectedFile=null;
