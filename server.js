@@ -728,11 +728,12 @@ async function generateCloudflareImage(textPrompt, files, width, height) {
   return data.result.image;
 }
 
-async function generatePollinationsImage(prompt, width, height) {
+async function generatePollinationsImage(prompt, width, height, negativePrompt = "") {
   // Legacy Classic endpoint: no API key or paid credits, but availability/rate limits
   // are controlled by Pollinations and may change without notice.
   const params = new URLSearchParams({
-    width: String(width), height: String(height), model: "flux", nologo: "true"
+    width: String(width), height: String(height), model: "flux", nologo: "true",
+    ...(negativePrompt ? { negative_prompt: negativePrompt } : {})
   });
   const endpoint = "https://image.pollinations.ai/prompt/" +
     encodeURIComponent(String(prompt).slice(0, 4000)) + "?" + params.toString();
@@ -818,7 +819,7 @@ app.post("/api/image", async (req, res) => {
       width = 1280; height = 720;
       textPrompt += [
         "YOUTUBE THUMBNAIL ART DIRECTION — STRICTLY FOLLOW THE USER'S SUBJECT AND TOPIC.",
-        "The original user prompt is the complete creative brief and has priority over every style suggestion. Depict the exact topic, objects, event, app, device, game, or concept the user named. Build the scene around those named elements; do not replace the topic with a generic stock-photo scene.",
+        "SUBJECT LOCK: the first sentence of the user's prompt names the required subject. That exact subject must occupy the largest, clearest area of the image. Preserve the user's nouns and topic; do not substitute a person, stock photo, or unrelated scene. The original user prompt has priority over every style suggestion.",
         "Do NOT add a girl, woman, female model, random person, face, portrait, influencer, or human character unless the original user explicitly asked for that person or a human subject. If no person was requested, the thumbnail must contain no people or faces at all.",
         "Do not invent a new subject, story, location, prop, brand, logo, or text. Do not turn an informational/technology topic into a fashion, beauty, romance, lifestyle, or random portrait image.",
         "Use a clear, specific visual metaphor only when it directly explains the stated topic. Make the main requested subject large and unmistakable, with 1–3 supporting elements maximum. Keep the composition uncluttered.",
@@ -846,7 +847,7 @@ app.post("/api/image", async (req, res) => {
     if (!API_KEY()) {
       if (!files.length) {
         try {
-          const freeImage = await generatePollinationsImage(textPrompt, width, height);
+          const freeImage = await generatePollinationsImage(textPrompt, width, height, isYouTubeThumbnail && !explicitlyRequestsPerson && !files.length ? "people, person, woman, girl, female model, man, boy, human face, portrait, influencer, random character, unrelated subject, fashion model, beauty photography, extra limbs, distorted anatomy, blurry, low detail, low resolution, text artifacts, watermark" : "");
           return res.json({ reply: "Image ready hai!", image: freeImage.image, mimeType: freeImage.mimeType, provider: "pollinations-classic-free" });
         } catch (pollinationsError) {
           console.error("Pollinations free image fallback failed:", pollinationsError.message || "unknown");
@@ -914,7 +915,7 @@ app.post("/api/image", async (req, res) => {
       }
       if (!files.length) {
         try {
-          const freeImage = await generatePollinationsImage(textPrompt, width, height);
+          const freeImage = await generatePollinationsImage(textPrompt, width, height, isYouTubeThumbnail && !explicitlyRequestsPerson && !files.length ? "people, person, woman, girl, female model, man, boy, human face, portrait, influencer, random character, unrelated subject, fashion model, beauty photography, extra limbs, distorted anatomy, blurry, low detail, low resolution, text artifacts, watermark" : "");
           return res.json({ reply: "Image ready hai!", image: freeImage.image, mimeType: freeImage.mimeType, provider: "pollinations-classic-free" });
         } catch (pollinationsError) {
           console.error("Pollinations free image fallback failed:", pollinationsError.message || "unknown");
