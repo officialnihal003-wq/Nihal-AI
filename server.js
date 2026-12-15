@@ -553,8 +553,29 @@ app.post("/api/video", async (req, res) => {
         if (v?.transcript) {
           const transcript = v.transcript.slice(0, 48000);
           const p = "Analyze only the supplied YouTube captions, not visuals. Reply in Hindi/Hinglish with overview, detailed explanation, key points and a reconstructed spoken script. Label it caption-based, not an exact official transcript. Title: " + (v.title || "") + "\nLanguage: " + (v.language || "unknown") + "\nTranscript:\n" + transcript;
-          const reply = await cloudflareChat([{ role: "system", content: "Analyze only supplied captions. Do not invent visuals or dialogue." }, { role: "user", content: p }]);
-          return res.json({ reply, title: v.title || "", transcript, videoUrl: inputUrl, provider: "caption-fallback", note: "Transcript-based analysis; video visuals were not accessible." });
+          const fallbackMessages = [
+            { role: "system", content: "Analyze only supplied captions. Do not invent visuals or dialogue." },
+            { role: "user", content: p }
+          ];
+          let reply = "", captionProvider = "";
+          if (GROQ_API_KEY()) {
+            try {
+              reply = await groqChat(fallbackMessages);
+              captionProvider = "caption-fallback-groq";
+            } catch (groqError) {
+              console.warn("Groq caption analysis unavailable; trying Cloudflare AI:", groqError.message || "unknown");
+            }
+          }
+          if (!reply && CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
+            try {
+              reply = await cloudflareChat(fallbackMessages);
+              captionProvider = "caption-fallback-cloudflare";
+            } catch (cloudflareError) {
+              console.warn("Cloudflare caption analysis unavailable:", cloudflareError.message || "unknown");
+            }
+          }
+          if (!reply) throw new Error("Video captions mil gaye, lekin backup AI providers abhi unavailable hain. Thodi der baad retry karein.");
+          return res.json({ reply, title: v.title || "", transcript, videoUrl: inputUrl, provider: captionProvider, note: "Transcript-based analysis; video visuals were not accessible." });
         }
       }
       throw e;
