@@ -371,10 +371,49 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
 .menuTools .modeBtn,.menuTools .skillBtn{display:block;width:100%;min-height:36px;text-align:left;border:1px solid #465a72;border-radius:9px;background:#202a39;color:#eaf3ff;padding:8px;font-size:11px;cursor:pointer}
 .menuTools .skillBtn.active,.menuTools .modeBtn.active{border-color:#8ab4f8;background:#263b56}
 #documentMode{display:none!important}
+
+/* ChatGPT-style navigation drawer */
+#sidebarToggle{border:1px solid #45474b;background:#202124;color:#f4f4f4;border-radius:11px;width:40px;height:40px;font-size:21px;cursor:pointer;display:grid;place-items:center;flex:0 0 40px}
+#appSidebar{position:fixed;z-index:1200;inset:0 auto 0 0;width:min(330px,88vw);background:#17181b;border-right:1px solid #3b3d42;box-shadow:18px 0 50px #0008;transform:translateX(-105%);transition:transform .24s ease;display:flex;flex-direction:column;padding:14px;gap:10px;overflow:hidden}
+#appSidebar.open{transform:translateX(0)}
+#sidebarBackdrop{position:fixed;z-index:1199;inset:0;background:#0009;opacity:0;pointer-events:none;transition:opacity .2s}
+#sidebarBackdrop.open{opacity:1;pointer-events:auto}
+.sidebarTop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sidebarBrand{font-weight:800;letter-spacing:.6px}
+.sidebarClose{border:0;background:transparent;color:#ddd;font-size:25px;padding:4px 9px;cursor:pointer}
+.sidebarAction{width:100%;text-align:left;border:1px solid #3d4148;background:#24262b;color:#f1f3f4;border-radius:11px;padding:11px 12px;font-size:13px;cursor:pointer}
+.sidebarAction.primary{background:linear-gradient(110deg,#244f7d,#51416e);border-color:#718eb5}
+#sidebarSearch{width:100%;min-height:40px;border:1px solid #45474b;border-radius:10px;background:#202124;color:#eee;padding:9px 11px;font:inherit;font-size:13px}
+.sidebarSectionTitle{font-size:11px;font-weight:750;letter-spacing:.8px;color:#aeb4bd;padding:4px 3px}
+#sidebarChats{overflow-y:auto;display:flex;flex-direction:column;gap:4px;min-height:80px}
+#sidebarChats button{width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid transparent;border-radius:9px;background:transparent;color:#dce0e5;padding:10px;font-size:12px;cursor:pointer}
+#sidebarChats button.active{background:#30343b;border-color:#4a5260;color:white}
+#sidebarImageLibrary{display:none;overflow-y:auto;min-height:0;flex:1}
+#sidebarImageLibrary.open{display:block}
+#sidebarChats.hidden{display:none}
+.imageLibraryGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 0 18px}
+.imageLibraryCard{border:1px solid #41454c;border-radius:10px;background:#23252a;overflow:hidden;padding:0;color:#eee;text-align:left;cursor:pointer}
+.imageLibraryCard img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#111}
+.imageLibraryCard span{display:block;padding:7px;font-size:10px;line-height:1.35;max-height:44px;overflow:hidden}
+.imageLibraryEmpty{color:#aeb4bd;font-size:12px;line-height:1.5;padding:10px 3px}
+.sidebarFooter{border-top:1px solid #3b3d42;padding-top:9px;display:grid;gap:7px}
+.workspaceBar,.chatLibrary{display:none!important}
+@media(prefers-reduced-motion:reduce){#appSidebar,#sidebarBackdrop{transition:none}}
 </style></head>
 <body><div class="app">
-<header><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
-<nav class="workspaceBar" aria-label="Chat workspace"><button type="button" id="newChatBtn">＋ New chat</button><input id="chatSearch" type="search" placeholder="Search chats..." aria-label="Search chats"><select id="projectFilter" aria-label="Filter by project"><option value="">All projects</option></select><button type="button" id="newProjectBtn">＋ Project</button><button type="button" id="aiSettingsBtn">⚙ AI settings</button></nav><aside id="chatLibrary" class="chatLibrary" aria-label="Your chats"></aside><section id="aiSettings" class="aiSettings" hidden><div class="settingsHead"><strong>AI Memory & Custom Instructions</strong><span>Saved only on this device</span></div><label for="memoryNotes">Memory notes</label><textarea id="memoryNotes" rows="3" placeholder="Facts and preferences you want Nihal AI to remember across chats. Do not save passwords or secrets."></textarea><label for="customInstructions">Custom instructions</label><textarea id="customInstructions" rows="3" placeholder="How should Nihal AI respond? Example: Keep answers short, use Hinglish, explain step by step..."></textarea><div class="settingsFoot"><button type="button" id="saveAiSettings">Save settings</button><button type="button" id="closeAiSettings">Close</button></div><small id="settingsStatus">Memory and instructions are stored in this browser on this device.</small></section><main><section id="welcome" class="welcome"><div class="orb">✦</div><h1>Meet <span class="grad">Nihal AI</span></h1><p class="sub">Your intelligent assistant. Ask anything, understand files and images.</p>
+<header><button type="button" id="sidebarToggle" aria-label="Open menu">☰</button><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
+<nav class="workspaceBar" aria-label="Chat workspace"><button type="button" id="newChatBtn">＋ New chat</button><input id="chatSearch" type="search" placeholder="Search chats..." aria-label="Search chats"><select id="projectFilter" aria-label="Filter by project"><option value="">All projects</option></select><button type="button" id="newProjectBtn">＋ Project</button><button type="button" id="aiSettingsBtn">⚙ AI settings</button></nav><aside id="chatLibrary" class="chatLibrary" aria-label="Your chats"></aside><section id="aiSettings" class="aiSettings" hidden><div class="settingsHead"><strong>AI Memory & Custom Instructions</strong><span>Saved only on this device</span></div><label for="memoryNotes">Memory notes</label><textarea id="memoryNotes" rows="3" placeholder="Facts and preferences you want Nihal AI to remember across chats. Do not save passwords or secrets."></textarea><label for="customInstructions">Custom instructions</label><textarea id="customInstructions" rows="3" placeholder="How should Nihal AI respond? Example: Keep answers short, use Hinglish, explain step by step..."></textarea><div class="settingsFoot"><button type="button" id="saveAiSettings">Save settings</button><button type="button" id="closeAiSettings">Close</button></div><small id="settingsStatus">Memory and instructions are stored in this browser on this device.</small></section><div id="sidebarBackdrop"></div><aside id="appSidebar" aria-label="Main menu">
+<div class="sidebarTop"><span class="sidebarBrand">✦ NIHAL AI</span><button type="button" class="sidebarClose" id="sidebarClose" aria-label="Close menu">×</button></div>
+<button type="button" class="sidebarAction primary" id="sidebarNewChat">＋ New chat</button>
+<button type="button" class="sidebarAction" id="sidebarImages">▧ Image Library</button>
+<input id="sidebarSearch" type="search" placeholder="Search chats..." aria-label="Search chats">
+<div class="sidebarSectionTitle" id="sidebarHistoryTitle">RECENT CHATS</div>
+<div id="sidebarChats"></div>
+<div id="sidebarImageLibrary"><div class="sidebarSectionTitle">YOUR GENERATED IMAGES</div><div id="imageLibraryGrid" class="imageLibraryGrid"></div></div>
+<div class="sidebarFooter">
+<button type="button" class="sidebarAction" id="sidebarProjects">＋ Projects</button>
+<button type="button" class="sidebarAction" id="sidebarSettings">⚙ AI settings</button>
+</div></aside><main><section id="welcome" class="welcome"><div class="orb">✦</div><h1>Meet <span class="grad">Nihal AI</span></h1><p class="sub">Your intelligent assistant. Ask anything, understand files and images.</p>
 <div class="suggestions"><button data-prompt="Explain artificial intelligence in simple words">Explain AI simply</button><button data-prompt="Give me 5 creative business ideas">Creative ideas</button><button data-prompt="Help me write a professional email">Write an email</button><button data-prompt="Teach me something interesting">Surprise me</button></div></section><section id="chat" aria-live="polite"></section></main>
 <div class="composer">
 <section class="documentStudio" id="documentStudio" aria-label="Document Creator">
@@ -439,16 +478,32 @@ function persistWorkspace(){
  }
 }
 function renderChatLibrary(){
- const library=document.getElementById("chatLibrary"),search=(document.getElementById("chatSearch")?.value||"").toLowerCase(),project=document.getElementById("projectFilter")?.value||"";if(!library)return;library.innerHTML="";
+ const library=document.getElementById("sidebarChats"),search=(document.getElementById("sidebarSearch")?.value||document.getElementById("chatSearch")?.value||"").toLowerCase(),project=document.getElementById("projectFilter")?.value||"";if(!library)return;library.innerHTML="";
  const projects=[...new Set(chatSessions.map(x=>x.project).filter(Boolean))].sort(),filter=document.getElementById("projectFilter");
  if(filter){const selected=filter.value;filter.innerHTML='<option value="">All projects</option>'+projects.map(p=>'<option value="'+p.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'">'+p.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</option>').join("");filter.value=projects.includes(selected)?selected:""}
  const visible=chatSessions.slice().sort((a,b)=>(b.updated||0)-(a.updated||0)).filter(x=>(!project||x.project===project)&&(!search||((x.title||"").toLowerCase().includes(search)||(x.messages||[]).some(m=>String(m.text||"").toLowerCase().includes(search)))));
- if(!visible.length){const empty=document.createElement("span");empty.className="emptyLibrary";empty.textContent="No matching chats yet";library.appendChild(empty);return}
- visible.forEach(session=>{const b=document.createElement("button");b.type="button";b.className=session.id===activeChatId?"active":"";b.textContent=(session.project?"📁 "+session.project+" · ":"")+(session.title||"New chat");b.title=b.textContent;b.onclick=()=>switchChat(session.id);library.appendChild(b)});
+ if(!visible.length){const empty=document.createElement("div");empty.className="imageLibraryEmpty";empty.textContent="No matching chats yet";library.appendChild(empty);return}
+ visible.forEach(session=>{const b=document.createElement("button");b.type="button";b.className=session.id===activeChatId?"active":"";b.textContent=(session.project?"📁 "+session.project+" · ":"")+(session.title||"New chat");b.title=b.textContent;b.onclick=()=>{switchChat(session.id);closeSidebar()};library.appendChild(b)});
+}
+function renderImageLibrary(){
+ const grid=document.getElementById("imageLibraryGrid");if(!grid)return;grid.innerHTML="";let count=0;
+ chatSessions.slice().sort((a,b)=>(b.updated||0)-(a.updated||0)).forEach(session=>(session.messages||[]).forEach((m,index)=>{if(typeof m.image!=="string"||!m.image)return;count++;const card=document.createElement("button");card.type="button";card.className="imageLibraryCard";const img=document.createElement("img");img.loading="lazy";img.alt="Generated image";img.src="data:"+(m.mimeType||"image/png")+";base64,"+m.image;const label=document.createElement("span");label.textContent=(session.title||"New chat")+" · Image "+count;card.append(img,label);card.onclick=()=>{closeSidebar();switchChat(session.id);setTimeout(()=>{const nodes=[...document.querySelectorAll("#chat .msg")];nodes[index]?.scrollIntoView({behavior:"smooth",block:"center"});},80)};grid.appendChild(card)}));
+ if(!count){const empty=document.createElement("div");empty.className="imageLibraryEmpty";empty.textContent="Abhi koi saved/generated image nahi mili. Nihal AI se image banao; woh yahan appear hogi jab chat mein save ho.";grid.appendChild(empty)}
 }
 function switchChat(id){const found=chatSessions.find(x=>x.id===id);if(!found)return;activeChatId=id;activeSession=found;messages=Array.isArray(found.messages)?found.messages:[];activeProject=found.project||"";persistWorkspace();render();renderChatLibrary()}
 function createNewChat(){const session={id:makeId(),title:"New chat",project:activeProject||"",updated:Date.now(),messages:[]};chatSessions.push(session);switchChat(session.id);input.focus()}
 document.getElementById("newChatBtn").onclick=createNewChat;
+function openSidebar(){document.getElementById("appSidebar").classList.add("open");document.getElementById("sidebarBackdrop").classList.add("open");document.getElementById("sidebarToggle").setAttribute("aria-expanded","true");renderChatLibrary()}
+function closeSidebar(){document.getElementById("appSidebar").classList.remove("open");document.getElementById("sidebarBackdrop").classList.remove("open");document.getElementById("sidebarToggle").setAttribute("aria-expanded","false")}
+document.getElementById("sidebarToggle").onclick=openSidebar;
+document.getElementById("sidebarClose").onclick=closeSidebar;
+document.getElementById("sidebarBackdrop").onclick=closeSidebar;
+document.getElementById("sidebarNewChat").onclick=()=>{createNewChat();closeSidebar()};
+document.getElementById("sidebarSearch").addEventListener("input",renderChatLibrary);
+document.getElementById("sidebarImages").onclick=()=>{const list=document.getElementById("sidebarChats"),images=document.getElementById("sidebarImageLibrary"),title=document.getElementById("sidebarHistoryTitle");const show=!images.classList.contains("open");images.classList.toggle("open",show);list.classList.toggle("hidden",show);title.textContent=show?"IMAGE LIBRARY":"RECENT CHATS";document.getElementById("sidebarImages").textContent=show?"← Recent chats":"▧ Image Library";if(show)renderImageLibrary()};
+document.getElementById("sidebarProjects").onclick=()=>{closeSidebar();document.getElementById("newProjectBtn").click()};
+document.getElementById("sidebarSettings").onclick=()=>{closeSidebar();document.getElementById("aiSettingsBtn").click()};
+
 document.getElementById("aiSettingsBtn").onclick=()=>{const panel=document.getElementById("aiSettings");panel.hidden=!panel.hidden;if(!panel.hidden)panel.scrollIntoView({behavior:"smooth",block:"nearest"});};
 document.getElementById("closeAiSettings").onclick=()=>{document.getElementById("aiSettings").hidden=true;};
 document.getElementById("saveAiSettings").onclick=()=>{memoryNotes=document.getElementById("memoryNotes").value.trim().slice(0,6000);customInstructions=document.getElementById("customInstructions").value.trim().slice(0,4000);localStorage.setItem("nihal-ai-memory",memoryNotes);localStorage.setItem("nihal-ai-custom",customInstructions);document.getElementById("memoryNotes").value=memoryNotes;document.getElementById("customInstructions").value=customInstructions;document.getElementById("settingsStatus").textContent="Saved on this device. These notes will be included in future chats.";status.textContent="AI Memory and Custom Instructions saved.";};
@@ -766,5 +821,5 @@ document.getElementById("makeVideo").onclick=async()=>{
 
 
 
-render();renderChatLibrary();
+render();renderChatLibrary();renderImageLibrary();
 </script></body></html>
