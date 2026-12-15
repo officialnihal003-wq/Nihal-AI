@@ -70,12 +70,18 @@ const CLOUDFLARE_API_TOKEN = () => process.env.CLOUDFLARE_API_TOKEN;
 const CLOUDFLARE_CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const GROQ_API_KEY = () => process.env.GROQ_API_KEY;
 const GROQ_CHAT_MODEL = "openai/gpt-oss-120b";
-async function groqChat(messages) {
+async function groqChat(messages, maxTokens = 1100) {
   if (!GROQ_API_KEY()) throw new Error("Groq API key configure nahi hai.");
+  // Keep backup requests within the shared free-tier TPM budget. Large video
+  // production prompts otherwise reserve 4096 output tokens and hit 429s.
+  const compactMessages = messages.slice(-5).map((message, index) => ({
+    role: message.role,
+    content: String(message.content || "").slice(index === 0 && message.role === "system" ? 0 : -1400, index === 0 && message.role === "system" ? 2600 : undefined)
+  }));
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { "Authorization": "Bearer " + GROQ_API_KEY(), "Content-Type": "application/json" },
-    body: JSON.stringify({ model: GROQ_CHAT_MODEL, messages, temperature: 0.65, max_completion_tokens: 4096 }),
+    body: JSON.stringify({ model: GROQ_CHAT_MODEL, messages: compactMessages, temperature: 0.65, max_completion_tokens: Math.min(1800, Math.max(700, maxTokens)) }),
     signal: AbortSignal.timeout(90000)
   });
   const data = await response.json();
@@ -429,10 +435,10 @@ app.post("/api/chat", async (req, res) => {
         return res.json({ reply: fallbackReply, sources: [], searchQueries: [], provider, notice: "Backup image understanding was used; live web search is unavailable on this route." });
       }
       const fallbackMessages = [
-        { role: "system", content: rules.join(" ") + (search ? " Live web search is unavailable on backup routes; do not invent current facts or fake citations. Clearly disclose this limitation." : "") },
-        ...contents.map(item => ({
+        { role: "system", content: (rules.join(" ").slice(0, 2600)) + (search ? " Live web search is unavailable on backup routes; do not invent current facts or fake citations. Clearly disclose this limitation." : "") },
+        ...contents.slice(-4).map(item => ({
           role: item.role === "model" ? "assistant" : "user",
-          content: item.parts.map(part => part.text || "").join("\n")
+          content: item.parts.map(part => part.text || "").join("\n").slice(-1400)
         }))
       ];
       if (GROQ_API_KEY()) {
