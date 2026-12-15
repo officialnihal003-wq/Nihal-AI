@@ -838,7 +838,8 @@ async function generateGrexLabsImage(prompt, width, height, referenceFiles = [])
   const body = {
     prompt: String(prompt).slice(0, 5000),
     n: 1,
-    size: width > height ? "1536x864" : height > width ? "1024x1536" : "1024x1024",
+    size: String(Math.max(256, Math.min(2048, Math.round(width)))) + "x" + String(Math.max(256, Math.min(2048, Math.round(height)))),
+    model: "auto",
     response_format: "b64_json"
   };
   if (referenceFiles[0]?.data) body.image_b64 = referenceFiles[0].data;
@@ -1004,18 +1005,22 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
   // Some free providers ignore the requested aspect ratio and return square images.
   if (payload.image && Number.isFinite(targetWidth) && Number.isFinite(targetHeight) && targetWidth > 0 && targetHeight > 0) {
     try {
+      const sourceBuffer = Buffer.from(payload.image, "base64");
+      const sourceMeta = await sharp(sourceBuffer).metadata();
       const outputWidth = Math.round(targetWidth);
       const outputHeight = Math.round(targetHeight);
-      const imageBuffer = await sharp(Buffer.from(payload.image, "base64"))
+      const imageBuffer = await sharp(sourceBuffer)
         .rotate()
-        .resize(outputWidth, outputHeight, { fit: "cover", position: sharp.strategy.attention })
+        .resize(outputWidth, outputHeight, { fit: "cover", position: sharp.strategy.attention, withoutEnlargement: false })
         .png({ compressionLevel: 8 })
         .toBuffer();
       return res.json({
         ...payload,
         image: imageBuffer.toString("base64"),
         mimeType: "image/png",
-        dimensions: outputWidth + "x" + outputHeight
+        dimensions: outputWidth + "x" + outputHeight,
+        sourceDimensions: (sourceMeta.width || "?") + "x" + (sourceMeta.height || "?"),
+        aspectRatio: outputWidth + ":" + outputHeight
       });
     } catch (error) {
       console.error("Image aspect-ratio post-processing failed:", error.message || "unknown");
@@ -1039,12 +1044,6 @@ app.post("/api/image", async (req, res) => {
       if (file.data.length > 11_200_000) return res.status(413).json({ error: "Reference image 8 MB se chhoti honi chahiye." });
     }
 
-    const refinedPrompt = await understandImagePrompt(rawPrompt, files.length > 0).catch(error => { console.error("Image prompt refinement skipped:", error.message || "unknown"); return rawPrompt; });
-    const sendImage = payload => sendGeneratedImage(res, payload, rawPrompt, width, height);
-    let textPrompt = String(refinedPrompt || "").trim() + "\n\nNON-NEGOTIABLE ORIGINAL USER BRIEF: " + rawPrompt + "\nSUBJECT FIDELITY: Follow the original brief exactly. Do not add any person, woman, man, face, character, animal, object, logo, or scene unless explicitly requested. Never replace the requested subject with an unrelated portrait or stock-style image.";
-    if (/\b(?:youtube|yt)\s+channel\b/i.test(rawPrompt) && /\b(?:bana|banaa|banao|banado|bna|bnaa|create|make|design|generate)\b/i.test(rawPrompt)) {
-      textPrompt += "\n\nYOUTUBE CHANNEL DESIGN MODE: The deliverable is the channel BRANDING DESIGN itself, not a photograph of a laptop, desktop, phone, browser, or YouTube website mockup. Create a clean, premium, flat/front-facing channel identity presentation: a cohesive banner design with a matching simple emblem/profile-logo treatment. Do not invent a channel name, niche, subscriber count, video titles, social handles, or fake analytics. If no name or niche is supplied, use abstract premium visual branding and leave the name area blank rather than making up words. ABSOLUTELY NO PEOPLE, HUMAN SILHOUETTES, WOMEN, MEN, FACES, SHADOW FIGURES, CHARACTERS OR PORTRAITS. No device frames, screenshots, interface mockups or fake channel data. Use only an empty haunted forest environment, moonlight, fog and trees. Render the exact supplied channel name SHARP, LARGE, CENTERED and spelled exactly as written. The title must sit inside the central YouTube safe area. Deliver finished banner artwork edge-to-edge.";
-    }
     const lowerPrompt = rawPrompt.toLowerCase();
     let width = 1024, height = 1024;
     if (/(logo|avatar|profile\s*picture|\bdp\b)/i.test(lowerPrompt)) {
@@ -1053,6 +1052,20 @@ app.post("/api/image", async (req, res) => {
       width = 1280; height = 720;
     } else if (/(story|reel|shorts|portrait|poster|vertical|instagram story)/i.test(lowerPrompt)) {
       width = 768; height = 1280;
+    }
+    // Respect explicit aspect-ratio requests even when the prompt does not contain a format keyword.
+    const ratioMatch = rawPrompt.match(/(?:aspect\\s*ratio\\s*)?(16\\s*:\\s*9|9\\s*:\\s*16|1\\s*:\\s*1)/i);
+    if (ratioMatch && !/(logo|avatar|profile\\s*picture|\\bdp\\b)/i.test(lowerPrompt)) {
+      const ratio = ratioMatch[1].replace(/\\s/g, "");
+      if (ratio === "16:9") { width = 1280; height = 720; }
+      else if (ratio === "9:16") { width = 720; height = 1280; }
+      else { width = 1024; height = 1024; }
+    }
+    const refinedPrompt = await understandImagePrompt(rawPrompt, files.length > 0).catch(error => { console.error("Image prompt refinement skipped:", error.message || "unknown"); return rawPrompt; });
+    const sendImage = payload => sendGeneratedImage(res, payload, rawPrompt, width, height);
+    let textPrompt = String(refinedPrompt || "").trim() + "\\n\\nNON-NEGOTIABLE ORIGINAL USER BRIEF: " + rawPrompt + "\\nSUBJECT FIDELITY: Follow the original brief exactly. Do not add any person, woman, man, face, character, animal, object, logo, or scene unless explicitly requested. Never replace the requested subject with an unrelated portrait or stock-style image.";
+    if (/\\b(?:youtube|yt)\\s+channel\\b/i.test(rawPrompt) && /\\b(?:bana|banaa|banao|banado|bna|bnaa|create|make|design|generate)\\b/i.test(rawPrompt)) {
+      textPrompt += "\\n\\nYOUTUBE CHANNEL DESIGN MODE: The deliverable is the channel BRANDING DESIGN itself, not a photograph of a laptop, desktop, phone, browser, or YouTube website mockup. Create a clean, premium, flat/front-facing channel identity presentation: a cohesive banner design with a matching simple emblem/profile-logo treatment. Do not invent a channel name, niche, subscriber count, video titles, social handles, or fake analytics. If no name or niche is supplied, use abstract premium visual branding and leave the name area blank rather than making up words. ABSOLUTELY NO PEOPLE, HUMAN SILHOUETTES, WOMEN, MEN, FACES, SHADOW FIGURES, CHARACTERS OR PORTRAITS. No device frames, screenshots, interface mockups or fake channel data. Use only an empty haunted forest environment, moonlight, fog and trees. Render the exact supplied channel name SHARP, LARGE, CENTERED and spelled exactly as written. The title must sit inside the central YouTube safe area. Deliver finished banner artwork edge-to-edge.";
     }
 
     // GrexLabs keyless image gateway: free anonymous tier, capped at 100 requests/day/IP.
