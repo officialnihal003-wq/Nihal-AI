@@ -971,6 +971,11 @@ function getRequestedChannelTitle(prompt) {
   }
   return "";
 }
+function extractAdCopy(prompt, label) {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, targetHeight = 1024) {");
+  const match = String(prompt || "").match(new RegExp(escaped + "\\s*:\\s*[\"“]([^\"”\\n]{1,100})[\"”]", "i"));
+  return match ? match[1].trim() : "";
+}
 async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, targetHeight = 1024) {
   try {
     const isYoutubeBanner = /youtube/i.test(rawPrompt) && /(banner|channel|cover|header)/i.test(rawPrompt);
@@ -1009,11 +1014,23 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
       const sourceMeta = await sharp(sourceBuffer).metadata();
       const outputWidth = Math.round(targetWidth);
       const outputHeight = Math.round(targetHeight);
-      const imageBuffer = await sharp(sourceBuffer)
+      let imagePipeline = sharp(sourceBuffer)
         .rotate()
-        .resize(outputWidth, outputHeight, { fit: "cover", position: sharp.strategy.attention, withoutEnlargement: false })
-        .png({ compressionLevel: 8 })
-        .toBuffer();
+        .resize(outputWidth, outputHeight, { fit: "cover", position: sharp.strategy.attention, withoutEnlargement: false });
+      const headline = extractAdCopy(rawPrompt, "Headline text");
+      const supporting = extractAdCopy(rawPrompt, "Supporting text");
+      if (headline || supporting) {
+        const safeHeadline = escapeXmlText(headline);
+        const safeSupporting = escapeXmlText(supporting);
+        const overlay = Buffer.from(`<svg width="${outputWidth}" height="${outputHeight}" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="leftShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#030611" stop-opacity=".94"/><stop offset=".48" stop-color="#030611" stop-opacity=".70"/><stop offset=".72" stop-color="#030611" stop-opacity="0"/></linearGradient><filter id="softGlow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+          <rect width="${outputWidth}" height="${outputHeight}" fill="url(#leftShade)"/>
+          ${headline ? `<text x="64" y="310" font-family="Arial, Helvetica, sans-serif" font-size="62" font-weight="800" letter-spacing="1" fill="#ffffff" textLength="560" lengthAdjust="spacingAndGlyphs" filter="url(#softGlow)">${safeHeadline}</text>` : ""}
+          ${supporting ? `<text x="66" y="365" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="600" letter-spacing="2" fill="#d7e5ff" textLength="540" lengthAdjust="spacingAndGlyphs">${safeSupporting}</text>` : ""}
+        </svg>`);
+        imagePipeline = imagePipeline.composite([{ input: overlay }]);
+      }
+      const imageBuffer = await imagePipeline.png({ compressionLevel: 8 }).toBuffer();
       return res.json({
         ...payload,
         image: imageBuffer.toString("base64"),
