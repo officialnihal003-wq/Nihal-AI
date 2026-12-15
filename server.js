@@ -103,6 +103,8 @@ async function cloudflareChat(messages) {
   return String(answer).trim();
 }
 
+app.get("/api/config", (_req, res) => { res.json({ supabaseUrl: process.env.SUPABASE_URL || "", supabaseAnonKey: process.env.SUPABASE_ANON_KEY || "" }); });
+
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, configured: Boolean(API_KEY()), imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image" });
 });
