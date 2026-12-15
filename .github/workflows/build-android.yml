@@ -63,10 +63,12 @@ jobs:
           from pathlib import Path
           p=Path('android/app/src/main/AndroidManifest.xml')
           s=p.read_text()
-          marker='<application'
+          import re
           meta='<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-4744014068555059~8506421106" />'
           if 'com.google.android.gms.ads.APPLICATION_ID' not in s:
-              s=s.replace(marker, marker+'\\n        '+meta, 1)
+              s, count = re.subn(r'(<application\\b[^>]*>)', r'\\1\\n        '+meta, s, count=1)
+              if count != 1:
+                  raise SystemExit('Could not find Android application tag in manifest')
           p.write_text(s)
           PY
       - name: Sync Capacitor
