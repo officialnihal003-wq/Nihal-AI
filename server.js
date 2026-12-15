@@ -313,6 +313,7 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
     "You are an expert visual art director who converts a user's request into one precise image-generation prompt.",
     "Understand image requests written in English, Hindi (Devanagari), and Hinglish (Hindi written in Latin letters). Translate visual instructions internally into clear English for the image model, but preserve all user-requested visible wording exactly in its original language and script. English requested text stays in English; Hindi requested text stays in Devanagari; Hinglish text stays exactly as typed unless the user asks for translation.",
     "Preserve every requested subject, object, brand/logo, and exact text. Never omit, rename, translate, misspell, or invent requested text.",
+    "SUBJECT LOCK: depict only subjects and objects explicitly requested by the user. Never invent or substitute a woman, man, child, face, model, mascot, animal, product, or scene. Do not add any human or face unless the original user brief explicitly asks for one. For a YouTube channel asset, create the requested channel branding asset, not a random portrait or unrelated stock-style image. The original user brief overrides creative embellishment.",
     "Treat quoted phrases and phrases introduced as 'text', 'name', 'likhna', or 'naam' as exact text that must appear visibly in the image.",
     "TEXT ACCURACY IS CRITICAL: render every requested text string exactly once, character-for-character, in the exact language and script specified by the user. Never translate a name or requested wording unless explicitly asked. Never repeat a word, syllable, letter, suffix, or abbreviation. Never append extra words or duplicate the final word. For example, if the requested name is 'NIHAL FF', the only permitted name text is exactly 'NIHAL FF'—never 'NIHAL FF FF', 'NIHAL NIHAL FF', or any variation.",
     "Before finalizing the composition, internally check that each requested text string appears once only, with correct spelling and spacing, and that no unintended lettering appears anywhere else. Do not add labels, captions, slogans, signatures, or pseudo-text.",
@@ -885,7 +886,8 @@ app.post("/api/image", async (req, res) => {
       if (file.data.length > 11_200_000) return res.status(413).json({ error: "Reference image 8 MB se chhoti honi chahiye." });
     }
 
-    const textPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
+    const refinedPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
+    const textPrompt = String(refinedPrompt || "").trim() + "\n\nNON-NEGOTIABLE ORIGINAL USER BRIEF: " + rawPrompt + "\nSUBJECT FIDELITY: Follow the original brief exactly. Do not add any person, woman, man, face, character, animal, object, logo, or scene unless explicitly requested. Never replace the requested subject with an unrelated portrait or stock-style image.";
     const lowerPrompt = rawPrompt.toLowerCase();
     let width = 1024, height = 1024;
     if (/(thumbnail|banner|cover|landscape|youtube header|channel art|wallpaper)/i.test(lowerPrompt)) {
@@ -926,7 +928,7 @@ app.post("/api/image", async (req, res) => {
           headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY() },
           body: JSON.stringify({
             model: "gemini-3.1-flash-image", input,
-            response_format: { type: "image", mime_type: "image/png", aspect_ratio: width > height ? "16:9" : height > width ? "9:16" : "1:1", image_size: "1K" }
+            response_format: { type: "image", mime_type: "image/png", aspect_ratio: width > height ? "16:9" : height > width ? "9:16" : "1:1", image_size: "2K" }
           }),
           signal: AbortSignal.timeout(180000)
         });
@@ -950,7 +952,7 @@ app.post("/api/image", async (req, res) => {
       if (files[0]) parts.push({ inlineData: { mimeType: files[0].mimeType, data: files[0].data } });
       const backup = await geminiRequest("gemini-3-pro-image", {
         contents: [{ role: "user", parts }],
-        generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: width > height ? "16:9" : height > width ? "9:16" : "1:1", imageSize: "1K" } }
+        generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: width > height ? "16:9" : height > width ? "9:16" : "1:1", imageSize: "2K" } }
       });
       const imagePart = backup.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data);
       if (imagePart?.inlineData?.data) return res.json({ reply: "Image ready hai!", image: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png", provider: "gemini-image-backup" });
