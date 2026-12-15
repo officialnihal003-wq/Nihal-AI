@@ -201,19 +201,42 @@ app.get("/api/health", (_req, res) => {
 });
 
 async function geminiRequest(model, body, timeoutMs = 180000) {
-  const response = await fetch(GEMINI_URL + model + ":generateContent?key=" + encodeURIComponent(API_KEY()), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs)
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    const err = new Error(data.error?.message || "Gemini request failed.");
-    err.status = response.status;
-    throw err;
+  const url = GEMINI_URL + model + ":generateContent?key=" + encodeURIComponent(API_KEY());
+  let lastError;
+  // Gemini can return a temporary 5xx during capacity spikes. Retry one time
+  // for transient server errors only; quota/rate-limit responses are handled
+  // by the provider cooldown and should not be retried immediately.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      let data = {};
+      try { data = await response.json(); } catch (_) {
+        throw new Error("Gemini returned an unreadable response (HTTP " + response.status + ").");
+      }
+      if (!response.ok) {
+        const err = new Error(data.error?.message || "Gemini request failed.");
+        err.status = response.status;
+        if (attempt === 0 && [500, 502, 503, 504].includes(response.status)) {
+          lastError = err;
+          await new Promise(resolve => setTimeout(resolve, 900));
+          continue;
+        }
+        throw err;
+      }
+      return data;
+    } catch (error) {
+      lastError = error;
+      // Do not retry aborted requests or client errors; only retry transient
+      // upstream 5xx responses above.
+      throw error;
+    }
   }
-  return data;
+  throw lastError || new Error("Gemini request failed.");
 }
 
 async function understandImagePrompt(userPrompt, hasReferenceImage) {
