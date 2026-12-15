@@ -917,6 +917,55 @@ async function generateReplicateImage(prompt, width, height) {
   return bytes.toString("base64");
 }
 
+
+function escapeXmlText(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[ch]));
+}
+function getRequestedChannelTitle(prompt) {
+  const text = String(prompt || "");
+  const patterns = [
+    /(?:channel\\s+)?named\\s+[*_"“”']*([^*_"“”'\\n]{2,48})[*_"“”']*/i,
+    /(?:channel\\s+name|name)\\s*[:=]\\s*[*_"“”']*([^*_"“”'\\n]{2,48})[*_"“”']*/i
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match && match[1]) return match[1].trim().replace(/[.!?]+$/, "").toUpperCase();
+  }
+  return "";
+}
+async function sendGeneratedImage(res, payload, rawPrompt) {
+  try {
+    const isYoutubeBanner = /youtube/i.test(rawPrompt) && /(banner|channel|cover|header)/i.test(rawPrompt);
+    if (isYoutubeBanner && payload.image) {
+      const title = getRequestedChannelTitle(rawPrompt);
+      let imageBuffer = Buffer.from(payload.image, "base64");
+      imageBuffer = await sharp(imageBuffer)
+        .rotate()
+        .resize(2560, 1440, { fit: "cover", position: "centre" })
+        .png({ compressionLevel: 8 })
+        .toBuffer();
+      if (title) {
+        const fontSize = Math.min(112, Math.max(58, Math.floor(1080 / title.length * 1.55)));
+        const safeTitle = escapeXmlText(title);
+        const overlay = Buffer.from(`<svg width="2560" height="1440" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05020b" stop-opacity=".12"/><stop offset=".48" stop-color="#05020b" stop-opacity=".30"/><stop offset="1" stop-color="#05020b" stop-opacity=".58"/></linearGradient>
+            <filter id="glow" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="12" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          </defs>
+          <rect width="2560" height="1440" fill="url(#shade)"/>
+          <text x="1280" y="748" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="${fontSize}" font-weight="700" letter-spacing="7" fill="#fff7ff" stroke="#250b32" stroke-width="3" paint-order="stroke" filter="url(#glow)">${safeTitle}</text>
+          <path d="M760 800 H1800" stroke="#c04bff" stroke-width="3" opacity=".72"/>
+        </svg>`);
+        imageBuffer = await sharp(imageBuffer).composite([{ input: overlay }]).png({ compressionLevel: 8 }).toBuffer();
+      }
+      return res.json({ ...payload, image: imageBuffer.toString("base64"), mimeType: "image/png", dimensions: "2560x1440" });
+    }
+  } catch (error) {
+    console.error("YouTube banner post-processing failed:", error.message || "unknown");
+  }
+  return res.json(payload);
+}
+
 app.post("/api/image", async (req, res) => {
   try {
     // A free public image provider is also available as a last-resort route,
@@ -932,10 +981,11 @@ app.post("/api/image", async (req, res) => {
       if (file.data.length > 11_200_000) return res.status(413).json({ error: "Reference image 8 MB se chhoti honi chahiye." });
     }
 
-    const refinedPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
+    const refinedPrompt = await understandImagePrompt(rawPrompt, files.length > 0).catch(error => { console.error("Image prompt refinement skipped:", error.message || "unknown"); return rawPrompt; });
+    const sendImage = payload => sendGeneratedImage(res, payload, rawPrompt);
     let textPrompt = String(refinedPrompt || "").trim() + "\n\nNON-NEGOTIABLE ORIGINAL USER BRIEF: " + rawPrompt + "\nSUBJECT FIDELITY: Follow the original brief exactly. Do not add any person, woman, man, face, character, animal, object, logo, or scene unless explicitly requested. Never replace the requested subject with an unrelated portrait or stock-style image.";
     if (/\b(?:youtube|yt)\s+channel\b/i.test(rawPrompt) && /\b(?:bana|banaa|banao|banado|bna|bnaa|create|make|design|generate)\b/i.test(rawPrompt)) {
-      textPrompt += "\n\nYOUTUBE CHANNEL DESIGN MODE: The deliverable is the channel BRANDING DESIGN itself, not a photograph of a laptop, desktop, phone, browser, or YouTube website mockup. Create a clean, premium, flat/front-facing channel identity presentation: a cohesive banner design with a matching simple emblem/profile-logo treatment. Do not invent a channel name, niche, subscriber count, video titles, social handles, or fake analytics. If no name or niche is supplied, use abstract premium visual branding and leave the name area blank rather than making up words. No people, faces, girls, portraits, device frames, screenshots, or interface mockups. Make the artwork the main subject, edge-to-edge, crisp and professionally composed.";
+      textPrompt += "\n\nYOUTUBE CHANNEL DESIGN MODE: The deliverable is the channel BRANDING DESIGN itself, not a photograph of a laptop, desktop, phone, browser, or YouTube website mockup. Create a clean, premium, flat/front-facing channel identity presentation: a cohesive banner design with a matching simple emblem/profile-logo treatment. Do not invent a channel name, niche, subscriber count, video titles, social handles, or fake analytics. If no name or niche is supplied, use abstract premium visual branding and leave the name area blank rather than making up words. ABSOLUTELY NO PEOPLE, HUMAN SILHOUETTES, WOMEN, MEN, FACES, SHADOW FIGURES, CHARACTERS OR PORTRAITS. No device frames, screenshots, interface mockups or fake channel data. Use only an empty haunted forest environment, moonlight, fog and trees. Render the exact supplied channel name SHARP, LARGE, CENTERED and spelled exactly as written. The title must sit inside the central YouTube safe area. Deliver finished banner artwork edge-to-edge.";
     }
     const lowerPrompt = rawPrompt.toLowerCase();
     let width = 1024, height = 1024;
@@ -952,7 +1002,7 @@ app.post("/api/image", async (req, res) => {
     if (!API_KEY() && CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
       try {
         const image = await generateCloudflareImage(textPrompt, files, width, height);
-        return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "flux-2-klein-fallback" });
+        return await sendImage({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "flux-2-klein-fallback" });
       } catch (error) {
         console.error("Cloudflare image fallback failed:", error.message || "unknown");
       }
@@ -963,20 +1013,20 @@ app.post("/api/image", async (req, res) => {
       if (REPLICATE_API_TOKEN()) {
         try {
           const image = await generateReplicateImage(textPrompt, width, height);
-          return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "replicate-flux-schnell" });
+          return await sendImage({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "replicate-flux-schnell" });
         } catch (replicateError) {
           console.error("Replicate image fallback failed:", replicateError.message || "unknown");
         }
       }
       try {
         const freeResult = await generateHordeImage(textPrompt, width, height, "unrequested people, random woman, random man, unrelated face, watermark, blurry, low quality");
-        return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "ai-horde-free", notice: "Generated using the free community image network." });
+        return await sendImage({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "ai-horde-free", notice: "Generated using the free community image network." });
       } catch (hordeError) {
         console.error("AI Horde free image fallback failed:", hordeError.message || "unknown");
       }
       try {
-        const freeResult = await generatePollinationsImage(textPrompt, width, height);
-        return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "pollinations-free-fallback", notice: "Free backup image provider used." });
+        const freeResult = await generatePollinationsImage(textPrompt, width, height, "people, human, silhouette, shadow figure, woman, man, face, portrait, character, person, text artifacts, watermark, logo");
+        return await sendImage({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "pollinations-free-fallback", notice: "Free backup image provider used." });
       } catch (freeError) {
         console.error("Free Pollinations image fallback failed:", freeError.message || "unknown");
         return res.status(502).json({ error: "Free image providers are temporarily unavailable or rate-limited. Please retry shortly." });
@@ -1003,7 +1053,7 @@ app.post("/api/image", async (req, res) => {
           error.status = response.status; throw error;
         }
         const generated = data.output_image || data.steps?.flatMap(step => step.content || []).find(part => part.type === "image" && part.data);
-        if (generated?.data) return res.json({ reply: "Image ready hai!", image: generated.data, mimeType: generated.mime_type || "image/png", provider: "gemini-image" });
+        if (generated?.data) return await sendImage({ reply: "Image ready hai!", image: generated.data, mimeType: generated.mime_type || "image/png", provider: "gemini-image" });
         throw new Error("Gemini ne image return nahi ki.");
       } catch (error) {
         lastError = error;
@@ -1020,7 +1070,7 @@ app.post("/api/image", async (req, res) => {
         generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: width > height ? "16:9" : height > width ? "9:16" : "1:1", imageSize: "2K" } }
       });
       const imagePart = backup.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data);
-      if (imagePart?.inlineData?.data) return res.json({ reply: "Image ready hai!", image: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png", provider: "gemini-image-backup" });
+      if (imagePart?.inlineData?.data) return await sendImage({ reply: "Image ready hai!", image: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png", provider: "gemini-image-backup" });
       throw new Error("Backup model ne image return nahi ki.");
     } catch (backupError) {
       console.error("Gemini image models failed:", JSON.stringify({
@@ -1030,7 +1080,7 @@ app.post("/api/image", async (req, res) => {
       if (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
         try {
           const image = await generateCloudflareImage(textPrompt, files, width, height);
-          return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "flux-2-klein-fallback" });
+          return await sendImage({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "flux-2-klein-fallback" });
         } catch (cloudflareError) {
           console.error("Cloudflare image fallback failed:", cloudflareError.message || "unknown");
         }
@@ -1039,20 +1089,20 @@ app.post("/api/image", async (req, res) => {
         if (REPLICATE_API_TOKEN()) {
           try {
             const image = await generateReplicateImage(textPrompt, width, height);
-            return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "replicate-flux-schnell" });
+            return await sendImage({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "replicate-flux-schnell" });
           } catch (replicateError) {
             console.error("Replicate image fallback failed:", replicateError.message || "unknown");
           }
         }
         try {
           const freeResult = await generateHordeImage(textPrompt, width, height, "unrequested people, random woman, random man, unrelated face, watermark, blurry, low quality");
-          return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "ai-horde-free", notice: "Gemini and Cloudflare were unavailable; free community image generation was used." });
+          return await sendImage({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "ai-horde-free", notice: "Gemini and Cloudflare were unavailable; free community image generation was used." });
         } catch (hordeError) {
           console.error("AI Horde free image fallback failed:", hordeError.message || "unknown");
         }
         try {
           const freeResult = await generatePollinationsImage(textPrompt, width, height);
-          return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "pollinations-free-fallback", notice: "Gemini and Cloudflare were unavailable; a free backup image provider was used." });
+          return await sendImage({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "pollinations-free-fallback", notice: "Gemini and Cloudflare were unavailable; a free backup image provider was used." });
         } catch (freeError) {
           console.error("Pollinations image fallback failed:", freeError.message || "unknown");
         }
