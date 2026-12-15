@@ -1,0 +1,47 @@
+name: Safe dependency security update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/security-dependencies.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  safe-audit-fix:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Create lockfile and apply non-breaking security fixes
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm audit fix --ignore-scripts || true
+          npm ci --ignore-scripts
+      - name: Report remaining advisories
+        run: |
+          npm audit --json > npm-audit-report.json || true
+          node -e "const r=require('./npm-audit-report.json'); console.log('Remaining vulnerabilities:', JSON.stringify(r.metadata?.vulnerabilities || {}));"
+      - name: Commit reproducible dependency lockfile
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "Fix safe dependency vulnerabilities and lock versions"
+            git push
+          else
+            echo "No lockfile changes to commit."
+          fi
