@@ -58,15 +58,14 @@ jobs:
           NODE
       - name: Configure AdMob Android App ID
         run: |
-          MANIFEST=android/app/src/main/AndroidManifest.xml
           python3 - <<'PY'
           from pathlib import Path
-          p=Path('android/app/src/main/AndroidManifest.xml')
-          s=p.read_text()
           import re
-          meta='<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-4744014068555059~8506421106" />'
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          meta = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-4744014068555059~8506421106" />'
           if 'com.google.android.gms.ads.APPLICATION_ID' not in s:
-              s, count = re.subn(r'(<application\\b[^>]*>)', r'\\1\\n        '+meta, s, count=1)
+              s, count = re.subn(r'(<application\b[^>]*>)', lambda m: m.group(1) + '\n        ' + meta, s, count=1)
               if count != 1:
                   raise SystemExit('Could not find Android application tag in manifest')
           p.write_text(s)
