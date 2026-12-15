@@ -832,14 +832,13 @@ app.post("/api/image", async (req, res) => {
     }
 
     if (!API_KEY()) {
+      if (files.length) return res.status(502).json({ error: "Reference-image generation is temporarily unavailable. Your original image was not replaced with an unrelated result." });
       try {
         const freeResult = await generatePollinationsImage(textPrompt, width, height);
         return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "pollinations-free-fallback", notice: "Free backup image provider used." });
       } catch (freeError) {
         console.error("Free Pollinations image fallback failed:", freeError.message || "unknown");
-        return res.status(502).json({ error: files.length
-          ? "Reference-image generation is temporarily unavailable. Your original image was not replaced with an unrelated result. Please retry later."
-          : "Free image providers are temporarily unavailable or rate-limited. Please retry shortly." });
+        return res.status(502).json({ error: "Free image providers are temporarily unavailable or rate-limited. Please retry shortly." });
       }
     }
 
