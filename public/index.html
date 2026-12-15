@@ -470,6 +470,14 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
  <a id="videoDownload" download="nihal-ai-video.webm">⬇ Download your video</a>
 </section>
 <div id="fileName" style="display:none;align-items:center;gap:10px;padding:10px;margin:8px 0;border:1px solid #5b2a94;border-radius:14px;background:#1b0e2b"><img id="filePreview" alt="Selected image preview" style="display:none;width:76px;height:76px;object-fit:cover;border-radius:10px"><div id="fileLabel" style="min-width:0;flex:1;overflow-wrap:anywhere;color:#f7f0ff;font-size:13px"></div><button id="removeSelectedFile" type="button" aria-label="Remove attachment" style="border:0;border-radius:50%;width:32px;height:32px;background:#3b1e62;color:#fff;font-size:20px">×</button></div>
+<div id="cameraModal" style="display:none;position:fixed;inset:0;z-index:9999;background:#05030deF;align-items:center;justify-content:center;padding:16px">
+ <div style="width:min(100%,520px);background:#17132a;border:1px solid #65528b;border-radius:20px;padding:14px;box-shadow:0 20px 70px #000b">
+  <div style="display:flex;justify-content:space-between;align-items:center;color:#fff;font-weight:700;margin-bottom:10px"><span>📷 Take a picture</span><button type="button" id="closeCamera" style="border:0;background:#342456;color:#fff;border-radius:50%;width:36px;height:36px;font-size:20px">×</button></div>
+  <video id="cameraLive" autoplay muted playsinline style="display:block;width:100%;max-height:65vh;object-fit:contain;background:#000;border-radius:14px"></video>
+  <div id="cameraError" style="color:#ffb4c0;font-size:13px;padding:8px 2px"></div>
+  <button type="button" id="capturePhoto" style="width:100%;margin-top:8px;border:0;border-radius:14px;padding:14px;background:#7545d1;color:#fff;font-size:16px;font-weight:700">📸 Take Picture</button>
+ </div>
+</div>
 <input id="file" type="file" style="position:fixed;left:-10000px;width:1px;height:1px;opacity:0" accept=".pdf,.txt,.md,.csv,.json,.docx,.xlsx,.xls"><input id="photos" type="file" style="position:fixed;left:-10000px;width:1px;height:1px;opacity:0" accept="image/*"><input id="camera" type="file" style="position:fixed;left:-10000px;width:1px;height:1px;opacity:0" accept="image/*" capture="environment"><div class="skillBar" aria-label="AI Work modes" style="display:flex!important;visibility:visible!important;opacity:1!important;width:100%;min-height:42px;position:relative;z-index:2;"><button type="button" class="skillBtn active" data-skill="auto">✨ Auto</button><button type="button" class="skillBtn" data-skill="writing">✍️ Writing</button><button type="button" class="skillBtn" data-skill="code">💻 Code</button><button type="button" class="skillBtn" data-skill="hook">🪝 Hook</button><button type="button" class="skillBtn" data-skill="deep">🧠 Deep think</button><button type="button" class="skillBtn" data-skill="plan">🗺️ Plan</button><button type="button" class="skillBtn" data-skill="analyze">🔎 Analyze</button></div><form id="form"><div class="plusWrap"><button class="action" type="button" id="attach" aria-label="More options">＋</button><div class="plusMenu" id="plusMenu"><button type="button" id="pickPhotos">🖼️ Photos<small>Choose from gallery</small></button><button type="button" id="openCamera">📷 Camera<small>Take a picture</small></button><button type="button" id="pickFiles">📎 Files<small>PDF, Word, Excel, text</small></button><div class="menuTools" aria-label="More AI tools">
 <div class="menuToolsTitle">AI TOOLS</div>
 <button type="button" class="modeBtn" id="searchMode">🔎 Deep Research</button><button type="button" class="modeBtn" id="studyMode">📚 Study mode</button><button type="button" class="modeBtn" id="youtubeMode">▶ YouTube Analyzer</button><button type="button" class="modeBtn" id="voiceMode">🎙️ Voice assistant</button><button type="button" class="modeBtn" id="speakMode">🔊 Read replies</button><button type="button" class="modeBtn" id="videoMode">🎬 Video Studio</button>
@@ -706,8 +714,34 @@ function clearSelectedAttachment(){
  document.getElementById("fileLabel").textContent="";
 }
 function chooseFile(id){document.getElementById("plusMenu").classList.remove("open");const picker=document.getElementById(id);picker.click();}
-document.getElementById("pickPhotos").onclick=()=>chooseFile("photos");
-document.getElementById("openCamera").onclick=()=>chooseFile("camera");
+let liveCameraStream=null;
+function stopLiveCamera(){if(liveCameraStream){liveCameraStream.getTracks().forEach(track=>track.stop());liveCameraStream=null;}const video=document.getElementById("cameraLive");video.pause();video.srcObject=null;document.getElementById("cameraModal").style.display="none";}
+async function startCameraCapture(){
+ document.getElementById("plusMenu").classList.remove("open");
+ const modal=document.getElementById("cameraModal"),video=document.getElementById("cameraLive"),error=document.getElementById("cameraError"),capture=document.getElementById("capturePhoto");
+ modal.style.display="flex";error.textContent="Camera permission allow karein…";capture.disabled=true;
+ try{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("Camera access is not supported here. Nihal AI ko Chrome mein HTTPS link se open karein.");
+  liveCameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  video.srcObject=liveCameraStream;await video.play();error.textContent="";capture.disabled=false;
+ }catch(err){error.textContent=err.name==="NotAllowedError"?"Camera permission denied. Chrome site settings mein Camera allow karein.":(err.message||"Camera open nahi ho paya.");capture.disabled=true;}
+}
+document.getElementById("closeCamera").onclick=stopLiveCamera;
+document.getElementById("openCamera").onclick=startCameraCapture;
+document.getElementById("capturePhoto").onclick=()=>{
+ const video=document.getElementById("cameraLive");if(!video.videoWidth)return;
+ const canvas=document.createElement("canvas");canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext("2d").drawImage(video,0,0);
+ canvas.toBlob(blob=>{
+  if(!blob)return;
+  const file=new File([blob],"nihal-ai-camera-"+Date.now()+".jpg",{type:"image/jpeg"});
+  if(selectedPreviewUrl)URL.revokeObjectURL(selectedPreviewUrl);
+  selectedFile=file;selectedPreviewUrl=URL.createObjectURL(file);
+  const wrap=document.getElementById("fileName"),preview=document.getElementById("filePreview");
+  wrap.style.display="flex";preview.src=selectedPreviewUrl;preview.style.display="block";
+  document.getElementById("fileLabel").textContent="📷 Camera photo · "+(file.size/1024/1024).toFixed(1)+" MB";
+  stopLiveCamera();
+ }, "image/jpeg", .9);
+};
 document.getElementById("pickFiles").onclick=()=>chooseFile("file");
 document.getElementById("removeSelectedFile").onclick=clearSelectedAttachment;
 ["file","photos","camera"].forEach(id=>document.getElementById(id).addEventListener("change",e=>{
