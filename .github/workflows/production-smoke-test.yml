@@ -1,0 +1,45 @@
+name: Production smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/production-smoke-test.yml"
+      - "server.js"
+      - "public/index.html"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check production homepage
+        run: |
+          code=$(curl -sS -L -o /tmp/home.html -w "%{http_code}" https://nihal-ai-node.onrender.com/)
+          test "$code" = "200"
+          grep -qi "<html" /tmp/home.html
+          echo "Homepage: HTTP $code, HTML received"
+
+      - name: Check health endpoint
+        run: |
+          curl -fsS https://nihal-ai-node.onrender.com/api/health -o /tmp/health.json
+          node -e "const x=require('/tmp/health.json'); if(x.ok!==true) process.exit(1); if(!x.providers || !x.configured) process.exit(1); console.log('Health OK; configured providers:', Object.keys(x.providers).filter(k=>x.providers[k]).join(', '));"
+
+      - name: Check public config
+        run: |
+          curl -fsS https://nihal-ai-node.onrender.com/api/config -o /tmp/config.json
+          node -e "const x=require('/tmp/config.json'); if(!x.supabaseUrl || !x.supabaseAnonKey) process.exit(1); console.log('Public Supabase config: present');"
+
+      - name: Check security headers
+        run: |
+          curl -fsSI https://nihal-ai-node.onrender.com/ -o /tmp/headers.txt
+          grep -qi '^x-content-type-options: nosniff' /tmp/headers.txt
+          grep -qi '^x-frame-options: DENY' /tmp/headers.txt
+          grep -qi '^referrer-policy: strict-origin-when-cross-origin' /tmp/headers.txt
+          grep -qi '^permissions-policy:' /tmp/headers.txt
+          echo "Security headers: all present"
