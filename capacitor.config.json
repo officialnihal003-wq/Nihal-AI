@@ -3,6 +3,9 @@
   "appName": "Nihal AI",
   "webDir": "public",
   "server": {
-    "androidScheme": "https"
+    "url": "https://nihal-ai-node.onrender.com",
+    "androidScheme": "https",
+    "cleartext": false,
+    "allowNavigation": ["nihal-ai-node.onrender.com"]
   }
 }
