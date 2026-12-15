@@ -72,11 +72,27 @@ async function groqVisionChat(contents) {
 }
 
 
+// Avoid repeatedly calling providers after their free quota is exhausted.
+let geminiChatCooldownUntil = 0;
+let cloudflareCooldownUntil = 0;
+function geminiCooldownMs(error) {
+  const message = String(error?.message || "").toLowerCase();
+  if (/quota exceeded|limit:\\s*0|per day|daily limit|free_tier_requests|resource_exhausted/.test(message)) return 6 * 60 * 60 * 1000;
+  if (error?.status === 429 || /rate.?limit/.test(message)) return 90 * 1000;
+  return 0;
+}
+function cloudflareCooldownMs(error) {
+  const message = String(error?.message || "").toLowerCase();
+  if (/quota|neurons|limit exceeded|daily limit|exceeded your current/.test(message)) return 6 * 60 * 60 * 1000;
+  if (error?.status === 429) return 90 * 1000;
+  return 0;
+}
 function isGeminiQuotaError(error) {
   return error?.status === 429 || /quota|resource_exhausted|rate.?limit|daily limit/i.test(error?.message || "");
 }
 
 async function cloudflareChat(messages) {
+  if (Date.now() < cloudflareCooldownUntil) throw new Error("Cloudflare AI free quota cooldown active; trying another provider.");
   if (!CLOUDFLARE_ACCOUNT_ID() || !CLOUDFLARE_API_TOKEN()) {
     throw new Error("Cloudflare AI fallback configure nahi hai.");
   }
@@ -95,6 +111,8 @@ async function cloudflareChat(messages) {
   if (!response.ok || data.success === false) {
     const error = new Error(data.errors?.map(item => item.message).join("; ") || data.result?.error || "Cloudflare AI fallback request failed.");
     error.status = response.status || 502;
+    const cooldown = cloudflareCooldownMs(error);
+    if (cooldown) cloudflareCooldownUntil = Date.now() + cooldown;
     throw error;
   }
   const answer = data.result?.response || data.result?.choices?.[0]?.message?.content ||
@@ -106,7 +124,20 @@ async function cloudflareChat(messages) {
 app.get("/api/config", (_req, res) => { res.json({ supabaseUrl: process.env.SUPABASE_URL || "", supabaseAnonKey: process.env.SUPABASE_ANON_KEY || "" }); });
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, configured: Boolean(API_KEY()), imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image" });
+  res.json({
+    ok: true,
+    configured: Boolean(API_KEY() || GROQ_API_KEY() || (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())),
+    providers: {
+      gemini: Boolean(API_KEY()),
+      groq: Boolean(GROQ_API_KEY()),
+      cloudflare: Boolean(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())
+    },
+    cooldowns: {
+      geminiChatMs: Math.max(0, geminiChatCooldownUntil - Date.now()),
+      cloudflareMs: Math.max(0, cloudflareCooldownUntil - Date.now())
+    },
+    imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image"
+  });
 });
 
 async function geminiRequest(model, body, timeoutMs = 180000) {
@@ -310,15 +341,22 @@ app.post("/api/chat", async (req, res) => {
     if (search) body.tools.push({ googleSearch: {} });
 
     let data;
-    if (API_KEY()) {
+    if (API_KEY() && Date.now() >= geminiChatCooldownUntil) {
       try {
         data = await geminiRequest("gemini-3.8-flash", body, 45000);
       } catch (geminiError) {
+        const cooldown = geminiCooldownMs(geminiError);
+        if (cooldown) {
+          geminiChatCooldownUntil = Date.now() + cooldown;
+          console.warn("Gemini chat quota/rate limit detected; cooling down for " + Math.round(cooldown / 60000) + " minutes.");
+        }
         if (!isGeminiQuotaError(geminiError) && (geminiError.status || 500) < 500) throw geminiError;
         console.error("Gemini chat request failed:", JSON.stringify({ status: geminiError.status || null, message: String(geminiError.message || "unknown").slice(0, 500) }));
         console.warn("Gemini unavailable; trying Groq backup.");
       }
-    } else if (attachments.length) {
+    } else if (API_KEY() && Date.now() < geminiChatCooldownUntil) {
+      console.info("Gemini chat is in quota cooldown; using free backup providers first.");
+    } else if (attachments.length && !GROQ_API_KEY()) {
       return res.status(503).json({ error: "Image understanding ke liye Gemini service abhi available nahi hai." });
     }
 
@@ -540,6 +578,7 @@ async function generateCloudflareImage(textPrompt, files, width, height) {
       .jpeg({ quality: 92 }).toBuffer();
     form.append("input_image_" + i, new Blob([resized], { type: "image/jpeg" }), "reference-" + i + ".jpg");
   }
+  if (Date.now() < cloudflareCooldownUntil) throw new Error("Cloudflare AI free quota cooldown active; image generation backup is temporarily unavailable.");
   const endpoint = "https://api.cloudflare.com/client/v4/accounts/" +
     encodeURIComponent(CLOUDFLARE_ACCOUNT_ID()) +
     "/ai/run/@cf/black-forest-labs/flux-2-klein-9b";
@@ -552,6 +591,8 @@ async function generateCloudflareImage(textPrompt, files, width, height) {
   if (!response.ok || data.success === false || !data.result?.image) {
     const error = new Error(data.errors?.map(item => item.message).join("; ") || "Cloudflare FLUX image generation failed.");
     error.status = response.status;
+    const cooldown = cloudflareCooldownMs(error);
+    if (cooldown) cloudflareCooldownUntil = Date.now() + cooldown;
     throw error;
   }
   return data.result.image;
