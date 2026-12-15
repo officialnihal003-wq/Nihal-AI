@@ -520,21 +520,23 @@ async function getYouTubeTranscript(videoId) {
   const html = await watch.text();
   const titleMatch = html.match(/<meta\s+name="title"\s+content="([^"]*)"/i) || html.match(/<meta\s+property="og:title"\s+content="([^"]*)"/i);
   const descMatch = html.match(/<meta\s+property="og:description"\s+content="([^"]*)"/i);
+  const authorMatch = html.match(/"author"\s*:\s*"([^"]*)"/) || html.match(/<meta\s+name="author"\s+content="([^"]*)"/i);
+  const metadata = { title: decodeYouTubeText(titleMatch?.[1] || ""), description: decodeYouTubeText(descMatch?.[1] || ""), author: decodeYouTubeText(authorMatch?.[1] || ""), language: "unknown", transcript: "" };
   const captionsMatch = html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])\s*,\s*"audioTracks"/);
-  if (!captionsMatch) throw new Error("Is video ke captions/transcript available nahi hain, ya YouTube ne access block kiya hai.");
+  if (!captionsMatch) return metadata;
   let tracks;
-  try { tracks = JSON.parse(captionsMatch[1]); } catch { throw new Error("YouTube transcript data read nahi ho paya."); }
-  if (!tracks.length) throw new Error("Is video mein captions available nahi hain.");
+  try { tracks = JSON.parse(captionsMatch[1]); } catch { return metadata; }
+  if (!tracks.length) return metadata;
   const track = tracks.find(x => x.languageCode === "en") || tracks.find(x => /^hi/.test(x.languageCode || "")) || tracks[0];
   const captionUrl = new URL(track.baseUrl);
   captionUrl.searchParams.set("fmt", "srv3");
   const captionResponse = await fetch(captionUrl, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(25000) });
-  if (!captionResponse.ok) throw new Error("YouTube transcript download nahi ho paya.");
+  if (!captionResponse.ok) return metadata;
   const xml = await captionResponse.text();
   let lines = [...xml.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)].map(m => decodeYouTubeText(m[1])).filter(Boolean);
   if (!lines.length) lines = [...xml.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map(m => decodeYouTubeText(m[1])).filter(Boolean);
-  if (!lines.length) throw new Error("Transcript empty hai ya captions supported format mein nahi mile.");
-  return { title: decodeYouTubeText(titleMatch?.[1] || ""), description: decodeYouTubeText(descMatch?.[1] || ""), language: track.languageCode || "unknown", transcript: lines.join("\n") };
+  if (!lines.length) return metadata;
+  return { ...metadata, language: track.languageCode || "unknown", transcript: lines.join("\n") };
 }
 
 
@@ -637,7 +639,27 @@ app.post("/api/video", async (req, res) => {
         if (!reply) throw new Error("YouTube captions mil gaye, lekin Groq/Cloudflare AI abhi response nahi de rahe. Render logs mein provider ka exact error check karein.");
         return res.json({ reply, title: v.title || "", transcript, videoUrl: inputUrl, provider: captionProvider, note: "Transcript-based analysis; video visuals were not accessible." + (wasTrimmed ? " Transcript shortened to fit the AI provider's request limit." : "") });
       }
-      throw new Error("Is YouTube video ke captions/transcript available nahi mile. Public captions wala video try karein.");
+      // No captions: still return verified public metadata so the chat can
+      // create a topic-led original adaptation without pretending it watched the video.
+      let meta = v || {};
+      if (!meta.title && !meta.description) {
+        try {
+          const o = await fetch("https://www.youtube.com/oembed?url=" + encodeURIComponent(inputUrl) + "&format=json", { signal: AbortSignal.timeout(12000) });
+          if (o.ok) {
+            const od = await o.json();
+            meta = { ...meta, title: String(od.title || ""), author: String(od.author_name || ""), description: String(meta.description || "") };
+          }
+        } catch (metadataError) { console.warn("YouTube oEmbed metadata unavailable:", metadataError.message); }
+      }
+      const metaText = [
+        "REFERENCE VIDEO METADATA ONLY — captions/transcript could not be accessed, so the actual spoken content and scene sequence are unknown.",
+        "Title: " + (meta.title || "Unavailable"),
+        "Creator: " + (meta.author || "Unavailable"),
+        "Description: " + (meta.description || "Unavailable"),
+        "Reference URL: " + inputUrl,
+        "Create an original video inspired only by the confirmed topic/title/description. Do not claim to have watched the source, do not invent its scenes, dialogue, examples, or structure. Clearly tell the user that this version is based on public metadata only and may differ from the reference."
+      ].join("\n");
+      return res.json({ reply: metaText, title: meta.title || "", description: meta.description || "", videoUrl: inputUrl, provider: "youtube-metadata-fallback", note: "Captions were unavailable. Script generation can continue using public title/description only; exact scene/style matching needs captions or an uploaded video." });
     }
     const reply = await directVideoGemini(uri, title, description, platform);
     return res.json({ reply, title, videoUrl: inputUrl, provider: "gemini-video", platform });
