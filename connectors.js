@@ -277,7 +277,7 @@ async function runConnectorTool(req, name, args = {}, res, allowConfirmation = f
   }
   if (name === "prepare_gmail_send") {
     const to=String(args.to||"").trim(),subject=String(args.subject||"").trim(),body=String(args.body||"");
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)||!subject||!body||body.length>30000)throw new Error("Provide a valid recipient, subject and message body.");
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)||!subject||!body||body.length>30000)throw new Error("Provide a valid recipient, subject and message body.");
     if(!tokenFor(req,"google")?.refreshToken)throw new Error("Connect Google first.");
     return stageAction(req,res,{type:"gmail_send",to,subject,body,preview:{to,subject,body:body.slice(0,1800)}});
   }
@@ -289,7 +289,7 @@ async function runConnectorTool(req, name, args = {}, res, allowConfirmation = f
   }
   if (name === "prepare_instagram_publish") {
     const imageUrl=String(args.imageUrl||"").trim(),caption=String(args.caption||"");
-    if(!/^https:\\/\\//i.test(imageUrl)||imageUrl.length>2000||caption.length>2200)throw new Error("Instagram image must be a public HTTPS URL; caption must be under 2,200 characters.");
+    if(!/^https:\/\//i.test(imageUrl)||imageUrl.length>2000||caption.length>2200)throw new Error("Instagram image must be a public HTTPS URL; caption must be under 2,200 characters.");
     if(!tokenFor(req,"instagram")?.accessToken)throw new Error("Connect Instagram first.");
     const account=await jsonFetch("https://graph.instagram.com/me?fields=id,username",{headers:{Authorization:"Bearer "+tokenFor(req,"instagram").accessToken}});
     return stageAction(req,res,{type:"instagram_publish",accountId:account.id,imageUrl,caption,preview:{account:account.username||account.id,imageUrl,caption}});
