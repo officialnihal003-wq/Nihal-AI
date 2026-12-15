@@ -833,6 +833,52 @@ async function generatePollinationsImage(prompt, width, height, negativePrompt =
   return { image: bytes.toString("base64"), mimeType: contentType.split(";")[0] || "image/jpeg" };
 }
 
+async function generateHordeImage(prompt, width, height, negativePrompt = "") {
+  const payload = {
+    prompt: String(prompt).slice(0, 4000) + (negativePrompt ? " ### " + negativePrompt : ""),
+    params: {
+      width: Math.max(512, Math.min(1280, Math.round(width / 64) * 64)),
+      height: Math.max(512, Math.min(1280, Math.round(height / 64) * 64)),
+      steps: 25, cfg_scale: 7.5, sampler_name: "k_euler_a", n: 1, karras: true
+    },
+    nsfw: false, censor_nsfw: true, r2: true, shared: false, slow_workers: false
+  };
+  const headers = {
+    "Content-Type": "application/json",
+    "apikey": "0000000000",
+    "Client-Agent": "Nihal-AI:1.0:https://nihal-ai-node.onrender.com"
+  };
+  const submit = await fetch("https://aihorde.net/api/v2/generate/async", {
+    method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(20000)
+  });
+  const job = await submit.json();
+  if (!submit.ok || !job.id) throw new Error(job.message || job.detail || "AI Horde free image queue unavailable (HTTP " + submit.status + ").");
+  const deadline = Date.now() + 185000;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    const checkResponse = await fetch("https://aihorde.net/api/v2/generate/check/" + encodeURIComponent(job.id), {
+      headers, signal: AbortSignal.timeout(12000)
+    });
+    const check = await checkResponse.json();
+    if (!checkResponse.ok) throw new Error(check.message || "AI Horde status check failed.");
+    if (check.faulted) throw new Error("AI Horde worker could not complete this image.");
+    if (check.done) {
+      const statusResponse = await fetch("https://aihorde.net/api/v2/generate/status/" + encodeURIComponent(job.id), {
+        headers, signal: AbortSignal.timeout(15000)
+      });
+      const result = await statusResponse.json();
+      const imageUrl = result.generations?.[0]?.img;
+      if (!statusResponse.ok || typeof imageUrl !== "string") throw new Error("AI Horde completed but returned no image.");
+      const imageResponse = await fetch(imageUrl, { signal: AbortSignal.timeout(25000) });
+      if (!imageResponse.ok) throw new Error("AI Horde image download failed.");
+      const bytes = Buffer.from(await imageResponse.arrayBuffer());
+      if (!bytes.length || bytes.length > 12 * 1024 * 1024) throw new Error("AI Horde image size is invalid.");
+      return { image: bytes.toString("base64"), mimeType: imageResponse.headers.get("content-type") || "image/webp" };
+    }
+  }
+  throw new Error("Free community image queue is busy. Request is still waiting; please retry later.");
+}
+
 async function generateReplicateImage(prompt, width, height) {
   if (!REPLICATE_API_TOKEN()) throw new Error("Replicate image provider key configure nahi hai.");
   const response = await fetch("https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions", {
@@ -910,6 +956,12 @@ app.post("/api/image", async (req, res) => {
     if (!API_KEY()) {
       if (files.length) return res.status(502).json({ error: "Reference-image generation is temporarily unavailable. Your original image was not replaced with an unrelated result." });
       try {
+        const freeResult = await generateHordeImage(textPrompt, width, height, "unrequested people, random woman, random man, unrelated face, watermark, blurry, low quality");
+        return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "ai-horde-free", notice: "Generated using the free community image network." });
+      } catch (hordeError) {
+        console.error("AI Horde free image fallback failed:", hordeError.message || "unknown");
+      }
+      try {
         const freeResult = await generatePollinationsImage(textPrompt, width, height);
         return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "pollinations-free-fallback", notice: "Free backup image provider used." });
       } catch (freeError) {
@@ -971,6 +1023,12 @@ app.post("/api/image", async (req, res) => {
         }
       }
       if (!files.length) {
+        try {
+          const freeResult = await generateHordeImage(textPrompt, width, height, "unrequested people, random woman, random man, unrelated face, watermark, blurry, low quality");
+          return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "ai-horde-free", notice: "Gemini and Cloudflare were unavailable; free community image generation was used." });
+        } catch (hordeError) {
+          console.error("AI Horde free image fallback failed:", hordeError.message || "unknown");
+        }
         try {
           const freeResult = await generatePollinationsImage(textPrompt, width, height);
           return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "pollinations-free-fallback", notice: "Gemini and Cloudflare were unavailable; a free backup image provider was used." });
