@@ -766,12 +766,19 @@ render();renderChatLibrary();
 }
 async function generateWithPuter(prompt,attachments=[]){
  if(!window.puter?.ai?.txt2img)throw new Error("Puter image service load nahi hua. Page refresh karke try karein.");
- if(!await window.puter.auth.isSignedIn())await window.puter.auth.signIn();
  const inputImages=attachments.map(a=>"data:"+(a.mimeType||"image/png")+";base64,"+a.data);
- const img=await window.puter.ai.txt2img(prompt,{model:"gemini-3-pro-image",quality:"2K",...(inputImages.length?{input_images:inputImages}:{})});
+ const isWide=/(thumbnail|youtube|banner|cover|landscape|channel art)/i.test(prompt);
+ const isTall=/(story|reel|shorts|portrait|vertical|instagram story)/i.test(prompt);
+ const options={provider:"gemini",model:"gemini-3-pro-image",quality:"2K",...(isWide?{ratio:{w:16,h:9}}:isTall?{ratio:{w:9,h:16}}:{ratio:{w:1,h:1}}),...(inputImages.length?{input_images:inputImages}:{})};
+ const img=await window.puter.ai.txt2img(prompt,options);
  if(!img?.src)throw new Error("Puter ne image return nahi ki.");
- try{const canvas=document.createElement("canvas");canvas.width=img.naturalWidth||img.width;canvas.height=img.naturalHeight||img.height;if(!canvas.width||!canvas.height)throw new Error("Image dimensions unavailable");canvas.getContext("2d").drawImage(img,0,0);return {image:canvas.toDataURL("image/png").split(",")[1],mimeType:"image/png",reply:"Image successfully generated using Puter AI · Gemini 3 Pro Image."};}
- catch(e){return {image:null,imageUrl:img.src,mimeType:"image/png",reply:"Image ready hai. Puter temporary image URL use kar raha hai."};}
+ try{
+  if(!img.complete)await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error("Generated image load nahi hui."));});
+  const canvas=document.createElement("canvas");canvas.width=img.naturalWidth||img.width;canvas.height=img.naturalHeight||img.height;
+  if(!canvas.width||!canvas.height)throw new Error("Image dimensions unavailable");
+  canvas.getContext("2d").drawImage(img,0,0);
+  return {image:canvas.toDataURL("image/png").split(",")[1],mimeType:"image/png",reply:"Image ready hai!",provider:"puter-gemini-3-pro-image"};
+ }catch(e){return {image:null,imageUrl:img.src,mimeType:"image/png",reply:"Image ready hai!",provider:"puter-gemini-3-pro-image"};}
 }
 function fileToBase64(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]);r.onerror=reject;r.readAsDataURL(file)})}
 async function extractDocument(file){
@@ -901,12 +908,13 @@ async function send(text){
   let data;
   if(generateImage){
    try{
-    const r=await fetch(apiBase+"/api/image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:promptText,attachments}),signal:AbortSignal.timeout(260000)});
-    data=await r.json();if(!r.ok)throw new Error(data.error||"Image request failed");
-   }catch(primaryError){
-    if(progressNode){const sub=progressNode.querySelector(".progress-sub");if(sub)sub.textContent="Primary image quota unavailable · Trying Puter Gemini 3 Pro";}
+    if(progressNode){const sub=progressNode.querySelector(".progress-sub");if(sub)sub.textContent="Generating with Gemini 3 Pro Image · 2K";}
     data=await generateWithPuter(promptText,attachments);
-    data.notice="Generated through Puter fallback because the primary image provider was unavailable. "+(data.notice||"");
+   }catch(puterError){
+    if(progressNode){const sub=progressNode.querySelector(".progress-sub");if(sub)sub.textContent="Trying Nihal AI server image providers";}
+    const r=await fetch(apiBase+"/api/image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:promptText,attachments}),signal:AbortSignal.timeout(260000)});
+    const backup=await r.json();if(!r.ok)throw new Error(backup.error||puterError.message||"Image request failed");
+    data=backup;data.notice="Generated using Nihal AI server backup. "+(data.notice||"");
    }
   }else if(videoRequest){
    const createLikeIntent=/(?:\b(?:make|create|generate|write|build|produce)\b.{0,70}\b(?:video|script|same|similar|like this|style)\b|\b(?:is\s*tarah|isi\s*tarah|aise|aisa|same\s*new|similar|jaisi|jaisa)\b.{0,90}\b(?:video|script|bna|bana|banado|banao|create|make|new)\b|\b(?:video|script)\b.{0,70}\b(?:bna|bana|banado|banao|likh|chahiye|do)\b)/i.test(promptText);
