@@ -23,8 +23,8 @@ jobs:
           python - <<'PY'
           import os, json, base64, urllib.request
           from PIL import Image
-          prompt = ("YouTube thumbnail: a three-digit vault password puzzle. "
-                    "Show a large metallic vault keypad with glowing digits 3 7 2, "
+          prompt = ("YouTube thumbnail: a three-digit vault keypad puzzle with three large illuminated buttons showing 3, 7, and 2. "
+                    "Show a large metallic vault keypad with three separate oversized glowing buttons showing 3, 7, and 2, "
                     "dramatic blue lighting, clean uncluttered composition. "
                     "No people, no faces. Exact headline text: CAN YOU CRACK IT?")
           payload = json.dumps({"prompt": prompt, "attachments": []}).encode()
