@@ -1294,4 +1294,13 @@ registerConnectorRoutes(app);
 
 app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 const port = process.env.PORT || 3000;
-app.listen(port, () => console.log("Nihal AI running on " + port));
+app.listen(port, () => {
+  console.log("Nihal AI running on " + port);
+  // Run a quota-free production-path check after the HTTP server starts.
+  fetch("http://127.0.0.1:" + port + "/api/diagnostics/image-ratio")
+    .then(async response => {
+      const result = await response.json();
+      console.info("IMAGE_RATIO_SELF_TEST", JSON.stringify({ httpStatus: response.status, ...result }));
+    })
+    .catch(error => console.error("IMAGE_RATIO_SELF_TEST_FAILED", error.message || "unknown"));
+});
