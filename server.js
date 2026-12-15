@@ -1,6 +1,7 @@
 const express = require("express");
 const path = require("path");
 const sharp = require("sharp");
+const { registerConnectorRoutes } = require("./connectors");
 
 const app = express();
 app.use(express.json({ limit: "18mb" }));
@@ -522,6 +523,8 @@ app.post("/api/image", async (req, res) => {
     res.status(error.status || 500).json({ error: error.message || "Image generation failed." });
   }
 });
+
+registerConnectorRoutes(app);
 
 app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 const port = process.env.PORT || 3000;
