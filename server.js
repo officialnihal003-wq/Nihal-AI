@@ -66,6 +66,7 @@ const API_KEY = () => process.env.GEMINI_API_KEY;
 
 const CLOUDFLARE_ACCOUNT_ID = () => process.env.CLOUDFLARE_ACCOUNT_ID;
 const CLOUDFLARE_API_TOKEN = () => process.env.CLOUDFLARE_API_TOKEN;
+const REPLICATE_API_TOKEN = () => process.env.REPLICATE_API_TOKEN;
 
 const CLOUDFLARE_CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const GROQ_API_KEY = () => process.env.GROQ_API_KEY;
@@ -196,7 +197,7 @@ app.get("/api/health", (_req, res) => {
       geminiChatMs: Math.max(0, geminiChatCooldownUntil - Date.now()),
       cloudflareMs: Math.max(0, cloudflareCooldownUntil - Date.now())
     },
-    imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image"
+    imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image",\n      replicateImage: Boolean(REPLICATE_API_TOKEN())
   });
 });
 
@@ -726,9 +727,47 @@ async function generateCloudflareImage(textPrompt, files, width, height) {
   return data.result.image;
 }
 
+async function generateReplicateImage(prompt, width, height) {
+  if (!REPLICATE_API_TOKEN()) throw new Error("Replicate image provider key configure nahi hai.");
+  const response = await fetch("https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + REPLICATE_API_TOKEN(),
+      "Content-Type": "application/json",
+      "Prefer": "wait=60"
+    },
+    body: JSON.stringify({ input: {
+      prompt,
+      aspect_ratio: width > height ? "16:9" : height > width ? "9:16" : "1:1",
+      output_format: "png",
+      output_quality: 90,
+      num_outputs: 1
+    } }),
+    signal: AbortSignal.timeout(70000)
+  });
+  let data = {};
+  try { data = await response.json(); } catch (_) {}
+  if (!response.ok) {
+    const error = new Error(data.detail || data.error || "Replicate image request failed (HTTP " + response.status + ").");
+    error.status = response.status;
+    throw error;
+  }
+  if (data.status && data.status !== "succeeded") {
+    if (data.status === "failed" || data.status === "canceled") throw new Error(data.error || "Replicate image generation failed.");
+    throw new Error("Replicate image is still processing. Please retry in a moment.");
+  }
+  const output = Array.isArray(data.output) ? data.output[0] : data.output;
+  if (typeof output !== "string" || !/^https:\/\//i.test(output)) throw new Error("Replicate returned no image URL.");
+  const imageResponse = await fetch(output, { signal: AbortSignal.timeout(25000) });
+  if (!imageResponse.ok) throw new Error("Generated image download failed.");
+  const bytes = Buffer.from(await imageResponse.arrayBuffer());
+  if (!bytes.length || bytes.length > 12 * 1024 * 1024) throw new Error("Generated image size is invalid.");
+  return bytes.toString("base64");
+}
+
 app.post("/api/image", async (req, res) => {
   try {
-    if (!API_KEY() && !(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())) {
+    if (!API_KEY() && !(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) && !REPLICATE_API_TOKEN()) {
       return res.status(503).json({ error: "Image generation ke liye AI provider configure nahi hai." });
     }
     const { prompt = "", attachments = [] } = req.body || {};
@@ -826,6 +865,14 @@ app.post("/api/image", async (req, res) => {
           return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "flux-2-klein-fallback" });
         } catch (cloudflareError) {
           console.error("Cloudflare image fallback failed:", cloudflareError.message || "unknown");
+        }
+      }
+      if (REPLICATE_API_TOKEN() && !files.length) {
+        try {
+          const image = await generateReplicateImage(textPrompt, width, height);
+          return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "replicate-flux-schnell" });
+        } catch (replicateError) {
+          console.error("Replicate image fallback failed:", replicateError.message || "unknown");
         }
       }
       const status = backupError.status || lastError?.status || 502;
