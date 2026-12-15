@@ -28,7 +28,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Create Android project
         run: npx cap add android
       - name: Apply official Nihal AI launcher icon
@@ -56,6 +56,19 @@ jobs:
             }
           })().catch(e => { console.error(e); process.exit(1); });
           NODE
+      - name: Configure AdMob Android App ID
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/src/main/AndroidManifest.xml')
+          s=p.read_text()
+          marker='<application'
+          meta='<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-4744014068555059~8506421106" />'
+          if 'com.google.android.gms.ads.APPLICATION_ID' not in s:
+              s=s.replace(marker, marker+'\\n        '+meta, 1)
+          p.write_text(s)
+          PY
       - name: Sync Capacitor
         run: npx cap sync android
       - name: Build debug APK
