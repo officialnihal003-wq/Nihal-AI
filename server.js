@@ -204,7 +204,7 @@ let geminiChatCooldownUntil = 0;
 let cloudflareCooldownUntil = 0;
 function geminiCooldownMs(error) {
   const message = String(error?.message || "").toLowerCase();
-  if (/quota exceeded|limit:\\s*0|per day|daily limit|free_tier_requests|resource_exhausted/.test(message)) return 6 * 60 * 60 * 1000;
+  if (/quota exceeded|limit:\s*0|per day|daily limit|free_tier_requests|resource_exhausted/.test(message)) return 6 * 60 * 60 * 1000;
   if (error?.status === 429 || /rate.?limit/.test(message)) return 90 * 1000;
   return 0;
 }
@@ -471,7 +471,7 @@ app.post("/api/chat", async (req, res) => {
 
     // Deterministically route explicit GitHub repository-list requests through the
     // authenticated connector instead of relying on the model to choose a function call.
-    if (/(?:^(?:\\s*)(?:list|show|get|fetch|dikha|bata)|(?:mere|my)\\s+(?:github\\s+)?(?:repos?|repositories)\\s+(?:list|dikha|bata|show)|(?:github|git\\s*hub)\\s+(?:repos?|repositories)\\s+(?:list|dikha|bata|show))/i.test(String(prompt || "")) && !/(?:read|open|edit|update|change|modify|add|append|create|commit|file|readme|code)/i.test(String(prompt || ""))) {
+    if (/(?:^(?:\s*)(?:list|show|get|fetch|dikha|bata)|(?:mere|my)\s+(?:github\s+)?(?:repos?|repositories)\s+(?:list|dikha|bata|show)|(?:github|git\s*hub)\s+(?:repos?|repositories)\s+(?:list|dikha|bata|show))/i.test(String(prompt || "")) && !/(?:read|open|edit|update|change|modify|add|append|create|commit|file|readme|code)/i.test(String(prompt || ""))) {
       const result = await runConnectorTool(req, "list_github_repositories", {}, res, false);
       if (result?.connected === false) {
         return res.json({ reply: "GitHub account is not connected in this browser session. Please reconnect GitHub from Connectors.", provider: "connector" });
@@ -481,9 +481,9 @@ app.post("/api/chat", async (req, res) => {
       }
       const repos = result?.repositories || [];
       const listing = repos.length
-        ? repos.map((r, i) => (i + 1) + ". " + r.name + (r.private ? " (Private)" : " (Public)") + " — branch: " + (r.defaultBranch || "unknown") + "\\n" + r.url).join("\\n")
+        ? repos.map((r, i) => (i + 1) + ". " + r.name + (r.private ? " (Private)" : " (Public)") + " — branch: " + (r.defaultBranch || "unknown") + "\n" + r.url).join("\n")
         : "Connected GitHub account par koi repository nahi mili.";
-      return res.json({ reply: "GitHub repositories (" + repos.length + "):\\n\\n" + listing, sources: [], searchQueries: [], provider: "connector" });
+      return res.json({ reply: "GitHub repositories (" + repos.length + "):\n\n" + listing, sources: [], searchQueries: [], provider: "connector" });
     }
 
     const body = {
@@ -838,7 +838,7 @@ async function generateGrexLabsImage(prompt, width, height, referenceFiles = [])
   const body = {
     prompt: String(prompt).slice(0, 5000),
     n: 1,
-    size: width > height ? "1536x1024" : height > width ? "1024x1536" : "1024x1024",
+    size: width > height ? "1536x864" : height > width ? "1024x1536" : "1024x1024",
     response_format: "b64_json"
   };
   if (referenceFiles[0]?.data) body.image_b64 = referenceFiles[0].data;
@@ -961,8 +961,8 @@ function escapeXmlText(value) {
 function getRequestedChannelTitle(prompt) {
   const text = String(prompt || "");
   const patterns = [
-    /(?:channel\\s+)?named\\s+[*_"“”']*([^*_"“”'\\n]{2,48})[*_"“”']*/i,
-    /(?:channel\\s+name|name)\\s*[:=]\\s*[*_"“”']*([^*_"“”'\\n]{2,48})[*_"“”']*/i
+    /(?:channel\s+)?named\s+[*_"“”']*([^*_"“”'\n]{2,48})[*_"“”']*/i,
+    /(?:channel\s+name|name)\s*[:=]\s*[*_"“”']*([^*_"“”'\n]{2,48})[*_"“”']*/i
   ];
   for (const pattern of patterns) {
     const match = text.match(pattern);
