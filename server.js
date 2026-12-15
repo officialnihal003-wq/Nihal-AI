@@ -44,6 +44,15 @@ function limitApiRequests({ windowMs, max, message }) {
 app.use(express.json({ limit: "18mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
+// Minimal AdMob diagnostics: event names and short SDK errors only; no user data.
+app.post("/api/admob-diagnostic", (req, res) => {
+  const event = String(req.body?.event || "unknown").slice(0, 80);
+  const detail = String(req.body?.detail || "").slice(0, 500);
+  const platform = String(req.body?.platform || "unknown").slice(0, 30);
+  console.info("[AdMob diagnostic]", JSON.stringify({ event, detail, platform }));
+  res.json({ ok: true });
+});
+
 app.use("/api/chat", limitApiRequests({
   windowMs: 60 * 1000, max: 30,
   message: "Bahut zyada requests aa rahi hain. 1 minute baad dobara try karein."
