@@ -36,12 +36,14 @@ jobs:
           node -e "const r=require('./npm-audit-report.json'); console.log('Remaining vulnerabilities:', JSON.stringify(r.metadata?.vulnerabilities || {}));"
       - name: Commit reproducible dependency lockfile
         run: |
-          if ! git diff --quiet -- package-lock.json; then
+          if [ -f package-lock.json ]; then
+            git add -f package-lock.json
+          fi
+          if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "Fix safe dependency vulnerabilities and lock versions"
+            git commit -m "Lock dependencies after safe security updates"
             git push
           else
-            echo "No lockfile changes to commit."
+            echo "No dependency lockfile changes to commit."
           fi
