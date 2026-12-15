@@ -1017,57 +1017,79 @@ document.getElementById("generateVideoPlan").onclick=async()=>{
 };
 document.getElementById("makeVideo").onclick=async()=>{
  const prompt=document.getElementById("videoPrompt").value.trim();
+ const script=document.getElementById("videoScript").value.trim();
  const photoFiles=Array.from(document.getElementById("videoPhotos").files||[]);
  const musicFile=document.getElementById("videoMusic").files?.[0];
  const seconds=Number(document.getElementById("videoDuration").value)||15;
  const statusEl=document.getElementById("videoStatus"),button=document.getElementById("makeVideo");
  const result=document.getElementById("videoResult"),download=document.getElementById("videoDownload");
- if(!prompt&&!photoFiles.length){statusEl.textContent="Video ka prompt likho ya kam se kam ek photo add karo.";return;}
+ if(!prompt&&!script&&!photoFiles.length){statusEl.textContent="Pehle video script/captions generate karo, ya prompt/photo add karo.";return;}
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){statusEl.textContent="Is browser mein video export support nahi hai. Android Chrome ya desktop Chrome try karein.";return;}
- button.disabled=true;result.style.display="none";download.style.display="none";statusEl.classList.add("video-working");statusEl.textContent="Preparing scenes and loading media…";
- let audioEl=null,raf=0,recorder=null;
+ button.disabled=true;result.style.display="none";download.style.display="none";statusEl.classList.add("video-working");statusEl.textContent="Building animated scenes…";
+ let audioEl=null,raf=0,recorder=null,photoUrls=[];
  try{
   const canvas=document.createElement("canvas");canvas.width=720;canvas.height=1280;
   const ctx=canvas.getContext("2d");
   const loaded=[];
   for(const file of photoFiles.slice(0,12)){
-   const url=URL.createObjectURL(file);const img=new Image();img.src=url;await img.decode();loaded.push({img,url});
+   const url=URL.createObjectURL(file);photoUrls.push(url);const img=new Image();img.src=url;await img.decode();loaded.push({img});
   }
-  const sentences=(prompt||"").split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
-  const scenes=sentences.length?sentences:[ "Your story begins", "A moment worth remembering", "Created with Nihal AI" ];
+  const source=prompt||script;
+  let lines=source.split(/\\r?\\n+/).map(x=>x.replace(/^\\s*(?:[-*•]|\\d+[.)])\\s*/,"").trim()).filter(Boolean);
+  lines=lines.filter(x=>!(/^(?:hook options?|target audience|platform|core concept|full voice.?over|master video prompt|editing timeline|title|description|tags|on.screen captions)/i.test(x)));
+  const scenes=(lines.length?lines:["Your story begins","A surprising moment is coming","Watch closely","The final reveal"]).slice(0,18);
+  const visualFor=text=>{
+   const t=text.toLowerCase();
+   if(/vault|lock|password|code|crack|secret/.test(t))return "🔐";
+   if(/apple|fruit/.test(t))return "🍎";
+   if(/key/.test(t))return "🗝️";
+   if(/wave|water|ocean|sea/.test(t))return "🌊";
+   if(/fire|flame|burn/.test(t))return "🔥";
+   if(/space|planet|galaxy|star/.test(t))return "🌌";
+   if(/money|cash|rich|price/.test(t))return "💸";
+   if(/time|timer|second|countdown/.test(t))return "⏱️";
+   if(/heart|love/.test(t))return "💜";
+   if(/warning|danger|alert/.test(t))return "⚠️";
+   if(/brain|think|mind|puzzle|quiz/.test(t))return "🧠";
+   if(/robot|ai|artificial/.test(t))return "🤖";
+   return ["✨","⚡","🎯","🌟","🚀"][Math.abs(text.length)%5];
+  };
   const stream=canvas.captureStream(30);
   if(musicFile){
    audioEl=new Audio();audioEl.src=URL.createObjectURL(musicFile);audioEl.loop=true;audioEl.volume=.85;
    if(audioEl.captureStream){const audioStream=audioEl.captureStream();audioStream.getAudioTracks().forEach(t=>stream.addTrack(t));}
   }
   const mime=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":"video/webm";
-  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3500000});
+  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4500000});
   const chunks=[];recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
   const finished=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:"video/webm"}));recorder.onerror=()=>reject(new Error("Video recording failed."));});
   const start=performance.now(),totalMs=seconds*1000;
   const draw=now=>{
-   const elapsed=now-start,progress=Math.min(1,elapsed/totalMs),sceneIndex=Math.min(scenes.length-1,Math.floor(progress*scenes.length)),scene=String(scenes[sceneIndex]||"").slice(0,180);
-   const hue=(sceneIndex*67+220)%360;
-   const g=ctx.createLinearGradient(0,0,720,1280);g.addColorStop(0,"hsl("+hue+" 55% 16%)");g.addColorStop(1,"hsl("+(hue+65)+" 60% 7%)");ctx.fillStyle=g;ctx.fillRect(0,0,720,1280);
-   for(let i=0;i<42;i++){const x=(i*137+elapsed*.012*(i%3+1))%760,y=(i*271+Math.sin(elapsed/900+i)*38)%1280;ctx.fillStyle="rgba(255,255,255,"+(.12+(i%4)*.07)+")";ctx.beginPath();ctx.arc(x,y,i%3+1,0,Math.PI*2);ctx.fill();}
+   const elapsed=now-start,progress=Math.min(1,elapsed/totalMs),sceneFloat=progress*scenes.length,sceneIndex=Math.min(scenes.length-1,Math.floor(sceneFloat)),local=sceneFloat-sceneIndex;
+   const scene=String(scenes[sceneIndex]||"").slice(0,150),hue=(sceneIndex*57+225)%360;
+   const g=ctx.createLinearGradient(0,0,720,1280);g.addColorStop(0,"hsl("+hue+" 66% 19%)");g.addColorStop(.55,"hsl("+(hue+35)+" 62% 11%)");g.addColorStop(1,"hsl("+(hue+75)+" 72% 5%)");ctx.fillStyle=g;ctx.fillRect(0,0,720,1280);
+   const pulse=.5+.5*Math.sin(elapsed/340);
+   const glow=ctx.createRadialGradient(360,490,30,360,490,520);glow.addColorStop(0,"hsla("+(hue+30)+",95%,65%,"+(.17+pulse*.12)+")");glow.addColorStop(1,"hsla("+hue+",90%,30%,0)");ctx.fillStyle=glow;ctx.fillRect(0,0,720,1280);
+   for(let i=0;i<64;i++){const x=(i*137+elapsed*.018*(i%3+1))%760,y=(i*271+Math.sin(elapsed/750+i)*48)%1280;ctx.fillStyle="rgba(255,255,255,"+(.10+(i%4)*.055)+")";ctx.beginPath();ctx.arc(x,y,i%3+1,0,Math.PI*2);ctx.fill();}
    const photo=loaded.length?loaded[sceneIndex%loaded.length]:null;
-   if(photo){const im=photo.img,scale=Math.max(720/im.width,850/im.height)*(1+progress*.08),w=im.width*scale,h=im.height*scale,x=(720-w)/2,y=180+(850-h)/2;ctx.save();ctx.globalAlpha=.88;ctx.drawImage(im,x,y,w,h);ctx.restore();ctx.fillStyle="rgba(4,7,16,.38)";ctx.fillRect(0,150,720,930);}
-   ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.shadowColor="#000";ctx.shadowBlur=16;
-   ctx.font="bold 27px Arial";ctx.fillText("NIHAL AI  •  VIDEO STUDIO",360,105);
-   const words=scene.split(/\s+/);let lines=[],line="";ctx.font="bold 48px Arial";
-   for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>610&&line){lines.push(line);line=word;}else line=test;}if(line)lines.push(line);
-   const shown=lines.slice(0,5),baseY=610-(shown.length*30);
-   shown.forEach((ln,i)=>ctx.fillText(ln,360,baseY+i*66));
-   ctx.shadowBlur=0;ctx.fillStyle="rgba(255,255,255,.82)";ctx.font="22px Arial";ctx.fillText("Made with Nihal AI",360,1170);
-   ctx.fillStyle="rgba(255,255,255,.25)";ctx.fillRect(70,1210,580,5);ctx.fillStyle="#a8c7fa";ctx.fillRect(70,1210,580*progress,5);
+   if(photo){const im=photo.img,scale=Math.max(720/im.width,850/im.height)*(1+local*.1),w=im.width*scale,h=im.height*scale,x=(720-w)/2,y=180+(850-h)/2;ctx.save();ctx.globalAlpha=.78;ctx.drawImage(im,x,y,w,h);ctx.restore();ctx.fillStyle="rgba(4,7,16,.48)";ctx.fillRect(0,150,720,930);}
+   ctx.save();ctx.translate(360,430);ctx.scale(.92+pulse*.10,.92+pulse*.10);ctx.textAlign="center";ctx.shadowColor="rgba(0,0,0,.55)";ctx.shadowBlur=30;ctx.font="150px Arial";ctx.fillText(visualFor(scene),0,45);ctx.restore();
+   ctx.fillStyle="#fff";ctx.textAlign="center";ctx.shadowColor="#000";ctx.shadowBlur=18;ctx.font="bold 25px Arial";ctx.fillText("NIHAL AI  •  VIDEO STUDIO",360,105);
+   const words=scene.split(/\\s+/);let wrapped=[],line="";ctx.font="bold 45px Arial";
+   for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>610&&line){wrapped.push(line);line=word;}else line=test;}if(line)wrapped.push(line);
+   const shown=wrapped.slice(0,4),baseY=710-(shown.length*31);
+   ctx.fillStyle="#fff";shown.forEach((ln,i)=>{ctx.globalAlpha=.72+Math.min(1,local*2)*.28;ctx.fillText(ln,360,baseY+i*66);});ctx.globalAlpha=1;
+   ctx.shadowBlur=0;ctx.fillStyle="rgba(255,255,255,.82)";ctx.font="20px Arial";ctx.fillText("SCENE "+(sceneIndex+1)+" / "+scenes.length,360,1120);
+   ctx.fillStyle="rgba(255,255,255,.22)";ctx.fillRect(70,1210,580,6);ctx.fillStyle="#a8c7fa";ctx.fillRect(70,1210,580*progress,6);
    if(elapsed<totalMs)raf=requestAnimationFrame(draw);else if(recorder.state==="recording")recorder.stop();
   };
   recorder.start(250);if(audioEl){try{await audioEl.play();}catch{}}
-  raf=requestAnimationFrame(draw);statusEl.textContent="Rendering video frames… "+seconds+" seconds";
-  const blob=await finished;const url=URL.createObjectURL(blob);result.src=url;result.style.display="block";download.href=url;download.style.display="block";download.download="nihal-ai-video.webm";statusEl.textContent="Video ready! Preview dekho aur Download your video par tap karo.";
-  loaded.forEach(x=>URL.revokeObjectURL(x.url));
+  raf=requestAnimationFrame(draw);statusEl.textContent="Rendering animated scenes, motion effects and transitions…";
+  const blob=await finished;if(!blob.size)throw new Error("Export returned an empty video.");
+  const url=URL.createObjectURL(blob);result.src=url;result.style.display="block";download.href=url;download.style.display="block";download.download="nihal-ai-video.webm";
+  statusEl.textContent="Video ready! Preview dekho aur Download your video par tap karo. Free local animation; not generated cinematic footage.";
  }catch(err){cancelAnimationFrame(raf);if(recorder&&recorder.state==="recording")recorder.stop();statusEl.textContent="Video create nahi hua: "+(err.message||"Unknown error");}
- finally{statusEl.classList.remove("video-working");if(audioEl){audioEl.pause();audioEl.src="";}button.disabled=false;}
+ finally{photoUrls.forEach(url=>URL.revokeObjectURL(url));statusEl.classList.remove("video-working");if(audioEl){audioEl.pause();audioEl.src="";}button.disabled=false;}
 };
 
 
