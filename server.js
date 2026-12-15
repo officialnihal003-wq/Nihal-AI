@@ -960,6 +960,14 @@ app.post("/api/image", async (req, res) => {
 
     if (!API_KEY()) {
       if (files.length) return res.status(502).json({ error: "Reference-image generation is temporarily unavailable. Your original image was not replaced with an unrelated result." });
+      if (REPLICATE_API_TOKEN()) {
+        try {
+          const image = await generateReplicateImage(textPrompt, width, height);
+          return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "replicate-flux-schnell" });
+        } catch (replicateError) {
+          console.error("Replicate image fallback failed:", replicateError.message || "unknown");
+        }
+      }
       try {
         const freeResult = await generateHordeImage(textPrompt, width, height, "unrequested people, random woman, random man, unrelated face, watermark, blurry, low quality");
         return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "ai-horde-free", notice: "Generated using the free community image network." });
@@ -1028,6 +1036,14 @@ app.post("/api/image", async (req, res) => {
         }
       }
       if (!files.length) {
+        if (REPLICATE_API_TOKEN()) {
+          try {
+            const image = await generateReplicateImage(textPrompt, width, height);
+            return res.json({ reply: "Image ready hai!", image, mimeType: "image/png", provider: "replicate-flux-schnell" });
+          } catch (replicateError) {
+            console.error("Replicate image fallback failed:", replicateError.message || "unknown");
+          }
+        }
         try {
           const freeResult = await generateHordeImage(textPrompt, width, height, "unrequested people, random woman, random man, unrelated face, watermark, blurry, low quality");
           return res.json({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "ai-horde-free", notice: "Gemini and Cloudflare were unavailable; free community image generation was used." });
