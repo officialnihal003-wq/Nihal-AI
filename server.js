@@ -71,6 +71,72 @@ const REPLICATE_API_TOKEN = () => process.env.REPLICATE_API_TOKEN;
 const CLOUDFLARE_CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const GROQ_API_KEY = () => process.env.GROQ_API_KEY;
 const GROQ_CHAT_MODEL = "openai/gpt-oss-120b";
+
+const OPENROUTER_API_KEY = () => process.env.OPENROUTER_API_KEY;
+let openRouterModelsCache = { at: 0, models: [] };
+async function getOpenRouterFreeModels(force = false) {
+  if (!OPENROUTER_API_KEY()) throw new Error("OpenRouter API key configure nahi hai.");
+  if (!force && Date.now() - openRouterModelsCache.at < 5 * 60 * 1000 && openRouterModelsCache.models.length) return openRouterModelsCache.models;
+  const response = await fetch("https://openrouter.ai/api/v1/models", {
+    headers: { "Authorization": "Bearer " + OPENROUTER_API_KEY(), "HTTP-Referer": "https://nihal-ai-node.onrender.com", "X-Title": "Nihal AI" },
+    signal: AbortSignal.timeout(25000)
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || "OpenRouter model catalogue unavailable.");
+  const models = (data.data || []).filter(model => {
+    const prompt = Number(model.pricing?.prompt);
+    const completion = Number(model.pricing?.completion);
+    return model.id && (String(model.id).endsWith(":free") || (Number.isFinite(prompt) && Number.isFinite(completion) && prompt === 0 && completion === 0));
+  }).map(model => ({
+    id: model.id,
+    name: model.name || model.id,
+    contextLength: model.context_length || null,
+    description: String(model.description || "").slice(0, 180),
+    vision: Boolean(model.architecture?.input_modalities?.includes("image"))
+  })).sort((a, b) => a.name.localeCompare(b.name));
+  openRouterModelsCache = { at: Date.now(), models };
+  return models;
+}
+async function openRouterChat(model, contents, systemText) {
+  const messages = [{ role: "system", content: systemText }];
+  for (const item of contents.slice(-32)) {
+    const parts = (item.parts || []).map(part => {
+      if (part.inlineData?.data && part.inlineData?.mimeType) {
+        return { type: "image_url", image_url: { url: "data:" + part.inlineData.mimeType + ";base64," + part.inlineData.data } };
+      }
+      return { type: "text", text: String(part.text || "") };
+    }).filter(part => part.type === "image_url" || part.text);
+    messages.push({
+      role: item.role === "model" ? "assistant" : "user",
+      content: parts.length === 1 && parts[0].type === "text" ? parts[0].text : parts
+    });
+  }
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + OPENROUTER_API_KEY(), "Content-Type": "application/json", "HTTP-Referer": "https://nihal-ai-node.onrender.com", "X-Title": "Nihal AI" },
+    body: JSON.stringify({ model, messages, temperature: 0.65, max_tokens: 6144 }),
+    signal: AbortSignal.timeout(90000)
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error?.message || "Selected OpenRouter model request failed.");
+    error.status = response.status;
+    throw error;
+  }
+  const answer = data.choices?.[0]?.message?.content;
+  if (!String(answer || "").trim()) throw new Error("Selected AI model ne khaali response diya.");
+  return String(answer).trim();
+}
+app.get("/api/models", async (_req, res) => {
+  try {
+    const models = await getOpenRouterFreeModels();
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.json({ ok: true, provider: "OpenRouter", count: models.length, models });
+  } catch (error) {
+    res.status(error.status || 503).json({ ok: false, count: 0, models: [], error: error.message || "Model catalogue unavailable." });
+  }
+});
+
 async function groqChat(messages, maxTokens = 1100) {
   if (!GROQ_API_KEY()) throw new Error("Groq API key configure nahi hai.");
   // Keep backup requests within the shared free-tier TPM budget. Large video
@@ -187,11 +253,12 @@ app.get("/api/config", (_req, res) => { res.json({ supabaseUrl: process.env.SUPA
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
-    configured: Boolean(API_KEY() || GROQ_API_KEY() || (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())),
+    configured: Boolean(API_KEY() || GROQ_API_KEY() || OPENROUTER_API_KEY() || (CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())),
     providers: {
       gemini: Boolean(API_KEY()),
       groq: Boolean(GROQ_API_KEY()),
-      cloudflare: Boolean(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN())
+      cloudflare: Boolean(CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()),
+      openrouter: Boolean(OPENROUTER_API_KEY())
     },
     cooldowns: {
       geminiChatMs: Math.max(0, geminiChatCooldownUntil - Date.now()),
@@ -340,7 +407,7 @@ app.post("/api/tts", async (req, res) => {
 
 app.post("/api/chat", async (req, res) => {
   try {
-    const { messages = [], prompt = "", attachments = [], search = false, studyMode = false, mode = "auto", memoryNotes = "", customInstructions = "" } = req.body || {};
+    const { messages = [], prompt = "", attachments = [], search = false, studyMode = false, mode = "auto", model = "", memoryNotes = "", customInstructions = "" } = req.body || {};
     const contents = messages.slice(-32).map(m => ({
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: String(m.text || "").slice(0, 6000) }]
@@ -427,6 +494,13 @@ app.post("/api/chat", async (req, res) => {
     if (search) body.tools.push({ googleSearch: {} });
 
     let data;
+    if (model) {
+      if (!OPENROUTER_API_KEY()) return res.status(503).json({ error: "OpenRouter key configure nahi hai." });
+      const availableModels = await getOpenRouterFreeModels();
+      if (!availableModels.some(item => item.id === model)) return res.status(400).json({ error: "Ye model free catalogue mein available nahi hai. Model list refresh karein." });
+      const selectedReply = await openRouterChat(model, contents, rules.join(" "));
+      return res.json({ reply: selectedReply, sources: [], searchQueries: [], provider: "openrouter", model });
+    }
     if (API_KEY() && Date.now() >= geminiChatCooldownUntil) {
       try {
         data = await geminiRequest("gemini-3.8-flash", body, 45000);
