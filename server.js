@@ -197,7 +197,8 @@ app.get("/api/health", (_req, res) => {
       geminiChatMs: Math.max(0, geminiChatCooldownUntil - Date.now()),
       cloudflareMs: Math.max(0, cloudflareCooldownUntil - Date.now())
     },
-    imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image",\n      replicateImage: Boolean(REPLICATE_API_TOKEN())
+    imageModel: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image",
+      replicateImage: Boolean(REPLICATE_API_TOKEN())
   });
 });
 
