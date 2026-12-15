@@ -2,6 +2,7 @@ import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 const CALLBACK_URL = 'com.nihal.ai://login-callback';
+const WEB_CALLBACK_URL = 'https://nihal-ai-node.onrender.com';
 let client = null;
 let listenerReady = false;
 function report(message) { console.info('[Nihal AI Auth]', message); }
@@ -36,7 +37,7 @@ async function start(supabaseClient) {
 async function signIn(supabaseClient) {
   client = supabaseClient;
   if (!Capacitor.isNativePlatform()) {
-    const { error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin, queryParams: { prompt: 'select_account' } } });
+    const { error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: WEB_CALLBACK_URL, queryParams: { prompt: 'select_account' } } });
     if (error) throw error;
     return;
   }
