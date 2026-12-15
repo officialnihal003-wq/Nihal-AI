@@ -399,6 +399,16 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
 .sidebarFooter{border-top:1px solid #3b3d42;padding-top:9px;display:grid;gap:7px}
 .workspaceBar,.chatLibrary{display:none!important}
 @media(prefers-reduced-motion:reduce){#appSidebar,#sidebarBackdrop{transition:none}}
+
+#sidebarSchedules{display:none;overflow-y:auto;min-height:0;flex:1}
+#sidebarSchedules.open{display:block}
+.scheduleForm{display:grid;gap:8px;padding:8px 0 12px}
+.scheduleForm input,.scheduleForm select{width:100%;min-height:39px;border:1px solid #45474b;border-radius:9px;background:#202124;color:#eee;padding:8px;font:inherit;font-size:12px}
+.scheduleForm button{border:0;border-radius:10px;background:linear-gradient(110deg,#244f7d,#51416e);color:#fff;padding:10px;font-weight:700}
+.scheduleItem{border:1px solid #41454c;border-radius:10px;padding:9px;margin:7px 0;background:#23252a}
+.scheduleItem strong{display:block;font-size:12px;overflow-wrap:anywhere}
+.scheduleItem small{display:block;color:#aeb4bd;font-size:10px;margin:5px 0}
+.scheduleItem button{border:0;background:transparent;color:#ffb4b4;padding:4px 0;font-size:11px}
 </style></head>
 <body><div class="app">
 <header><button type="button" id="sidebarToggle" aria-label="Open menu">☰</button><div class="brand"><div class="logo">✦</div><span>NIHAL AI</span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
@@ -406,10 +416,12 @@ body.voice-listening #voiceMode{animation:voicePulse 1.2s ease-in-out infinite;b
 <div class="sidebarTop"><span class="sidebarBrand">✦ NIHAL AI</span><button type="button" class="sidebarClose" id="sidebarClose" aria-label="Close menu">×</button></div>
 <button type="button" class="sidebarAction primary" id="sidebarNewChat">＋ New chat</button>
 <button type="button" class="sidebarAction" id="sidebarImages">▧ Image Library</button>
+<button type="button" class="sidebarAction" id="sidebarSchedules">◷ Scheduled Tasks</button>
 <input id="sidebarSearch" type="search" placeholder="Search chats..." aria-label="Search chats">
 <div class="sidebarSectionTitle" id="sidebarHistoryTitle">RECENT CHATS</div>
 <div id="sidebarChats"></div>
 <div id="sidebarImageLibrary"><div class="sidebarSectionTitle">YOUR GENERATED IMAGES</div><div id="imageLibraryGrid" class="imageLibraryGrid"></div></div>
+<div id="sidebarSchedules"><div class="sidebarSectionTitle">SCHEDULED TASKS · FREE</div><form class="scheduleForm" id="scheduleForm"><input id="scheduleTitle" maxlength="100" placeholder="Reminder title" required><input id="scheduleAt" type="datetime-local" required><select id="scheduleRepeat"><option value="once">Only once</option><option value="daily">Repeat daily</option></select><button type="submit">＋ Save reminder</button><small style="color:#aeb4bd;line-height:1.45">Reminders run on this device while Nihal AI is open. Browser notification permission may be required.</small></form><div id="scheduleList"></div></div>
 <div class="sidebarFooter">
 <button type="button" class="sidebarAction" id="sidebarProjects">＋ Projects</button>
 <button type="button" class="sidebarAction" id="sidebarSettings">⚙ AI settings</button>
@@ -502,6 +514,18 @@ document.getElementById("sidebarNewChat").onclick=()=>{createNewChat();closeSide
 document.getElementById("sidebarSearch").addEventListener("input",renderChatLibrary);
 document.getElementById("sidebarImages").onclick=()=>{const list=document.getElementById("sidebarChats"),images=document.getElementById("sidebarImageLibrary"),title=document.getElementById("sidebarHistoryTitle");const show=!images.classList.contains("open");images.classList.toggle("open",show);list.classList.toggle("hidden",show);title.textContent=show?"IMAGE LIBRARY":"RECENT CHATS";document.getElementById("sidebarImages").textContent=show?"← Recent chats":"▧ Image Library";if(show)renderImageLibrary()};
 document.getElementById("sidebarProjects").onclick=()=>{closeSidebar();document.getElementById("newProjectBtn").click()};
+
+const scheduleStoreKey="nihal-ai-scheduled-tasks";
+let scheduledTasks=[];
+try{const saved=JSON.parse(localStorage.getItem(scheduleStoreKey)||"[]");if(Array.isArray(saved))scheduledTasks=saved.filter(x=>x&&x.id&&x.title&&Number.isFinite(Number(x.at)));}catch{}
+function saveScheduledTasks(){try{localStorage.setItem(scheduleStoreKey,JSON.stringify(scheduledTasks));}catch{status.textContent="Device storage full; reminder save nahi hua."}}
+function showScheduleView(){document.getElementById("sidebarChats").classList.add("hidden");document.getElementById("sidebarImageLibrary").classList.remove("open");document.getElementById("sidebarHistoryTitle").textContent="SCHEDULED TASKS";document.getElementById("sidebarSchedules").classList.add("open");document.getElementById("sidebarImages").textContent="▧ Image Library";renderScheduledTasks();}
+function renderScheduledTasks(){const list=document.getElementById("scheduleList");if(!list)return;list.innerHTML="";if(!scheduledTasks.length){const empty=document.createElement("div");empty.className="imageLibraryEmpty";empty.textContent="Abhi koi reminder nahi hai. Upar se naya schedule banao.";list.appendChild(empty);return;}scheduledTasks.slice().sort((a,b)=>a.at-b.at).forEach(task=>{const item=document.createElement("div");item.className="scheduleItem";const title=document.createElement("strong");title.textContent=task.title;const meta=document.createElement("small");meta.textContent=new Date(task.at).toLocaleString()+" · "+(task.repeat==="daily"?"Daily":"One time");const remove=document.createElement("button");remove.type="button";remove.textContent="Delete reminder";remove.onclick=()=>{scheduledTasks=scheduledTasks.filter(x=>x.id!==task.id);saveScheduledTasks();renderScheduledTasks();};item.append(title,meta,remove);list.appendChild(item);});}
+document.getElementById("sidebarSchedules").onclick=showScheduleView;
+document.getElementById("scheduleForm").addEventListener("submit",async e=>{e.preventDefault();const title=document.getElementById("scheduleTitle").value.trim(),at=new Date(document.getElementById("scheduleAt").value).getTime(),repeat=document.getElementById("scheduleRepeat").value;if(!title||!Number.isFinite(at)||at<=Date.now()){status.textContent="Future date aur time select karo.";return;}if("Notification" in window&&Notification.permission==="default"){try{await Notification.requestPermission();}catch{}}scheduledTasks.push({id:makeId(),title,at,repeat});saveScheduledTasks();e.target.reset();renderScheduledTasks();status.textContent="Reminder saved on this device."});
+function checkScheduledTasks(){const now=Date.now();let changed=false;scheduledTasks.forEach(task=>{if(task.at<=now){if(!task.lastNotified||now-task.lastNotified>60000){if("Notification" in window&&Notification.permission==="granted"){try{new Notification("Nihal AI Reminder",{body:task.title,tag:"nihal-"+task.id});}catch{}}else{status.textContent="⏰ Reminder: "+task.title;}task.lastNotified=now;changed=true;}if(task.repeat==="daily"){do{task.at+=86400000;}while(task.at<=now);task.lastNotified=0;changed=true;}else{task.done=true;}}});if(scheduledTasks.some(x=>x.done)){scheduledTasks=scheduledTasks.filter(x=>!x.done);changed=true;}if(changed){saveScheduledTasks();if(document.getElementById("sidebarSchedules").classList.contains("open"))renderScheduledTasks();}}
+setInterval(checkScheduledTasks,15000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkScheduledTasks();});
+
 document.getElementById("sidebarSettings").onclick=()=>{closeSidebar();document.getElementById("aiSettingsBtn").click()};
 
 document.getElementById("aiSettingsBtn").onclick=()=>{const panel=document.getElementById("aiSettings");panel.hidden=!panel.hidden;if(!panel.hidden)panel.scrollIntoView({behavior:"smooth",block:"nearest"});};
