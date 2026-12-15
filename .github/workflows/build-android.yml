@@ -48,13 +48,13 @@ jobs:
                   block = match.group(0)
                   block = re.sub(r'<item name="android:windowBackground">.*?</item>', '<item name="android:windowBackground">#131314</item>', block, flags=re.S)
                   if 'name="android:windowBackground"' not in block:
-                      block = block.replace('</style>', '    <item name="android:windowBackground">#131314</item>\\n</style>')
+                      block = block.replace('</style>', '    <item name="android:windowBackground">#131314</item>' + chr(10) + '</style>')
                   if 'Launch' in match.group(1):
                       block = re.sub(r'<item name="android:windowSplashScreenBackground">.*?</item>', '<item name="android:windowSplashScreenBackground">#131314</item>', block, flags=re.S)
                       if 'name="android:windowSplashScreenBackground"' not in block:
-                          block = block.replace('</style>', '    <item name="android:windowSplashScreenBackground">#131314</item>\\n</style>')
+                          block = block.replace('</style>', '    <item name="android:windowSplashScreenBackground">#131314</item>' + chr(10) + '</style>')
                   return block
-              source = re.sub(r'<style\\b([^>]*)>[\\s\\S]*?</style>', patch, source)
+              source = re.sub(r'<style([^>]*)>(.*?)</style>', patch, source, flags=re.S)
               path.write_text(source)
           print('Native Android launch themes set to dark background.')
           PY
