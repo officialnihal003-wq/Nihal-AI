@@ -910,7 +910,8 @@ async function send(text){
   if(generateImage){
    try{
     if(progressNode){const sub=progressNode.querySelector(".progress-sub");if(sub)sub.textContent="Generating with Gemini 3 Pro Image · 2K";}
-    data=await generateWithPuter(promptText,attachments);
+    const lockedPuterPrompt = promptText + "\\n\\nSTRICT SUBJECT FIDELITY: Make exactly what the user asked for. Do not invent a woman, man, face, portrait, character, animal, logo, text, or unrelated scene unless explicitly requested. Preserve the original subject and requested composition.\\nORIGINAL USER REQUEST: " + promptText;
+    data=await generateWithPuter(lockedPuterPrompt,attachments);
    }catch(puterError){
     if(progressNode){const sub=progressNode.querySelector(".progress-sub");if(sub)sub.textContent="Trying Nihal AI server image providers";}
     const r=await fetch(apiBase+"/api/image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:promptText,attachments}),signal:AbortSignal.timeout(260000)});
