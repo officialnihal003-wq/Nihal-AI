@@ -185,7 +185,7 @@ app.post("/api/tts", async (req, res) => {
   try {
     if (!API_KEY()) throw new Error("Gemini TTS unavailable");
     const data = await geminiRequest("gemini-3.8-flash-tts", {
-      contents: [{ role: "user", parts: [{ text, speechMetadata: { style: "Speak naturally like a warm, expressive human conversation. Use clear pronunciation, natural pauses, and a friendly pace. Do not sound robotic." } }] }],
+      contents: [{ role: "user", parts: [{ text, speechMetadata: { style: "Speak in a warm, expressive, lively human conversational voice at a moderately brisk pace. Keep pronunciation clear and natural, use short pauses only where needed, and avoid slow, drawn-out delivery. Do not sound robotic." } }] }],
       generationConfig: {
         responseModalities: ["AUDIO"],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
