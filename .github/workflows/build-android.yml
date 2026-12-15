@@ -33,6 +33,31 @@ jobs:
         run: npx esbuild public/admob-entry.js --bundle --platform=browser --format=iife --outfile=public/admob.bundle.js
       - name: Create Android project
         run: npx cap add android
+      - name: Set dark native launch background (avoid white flash)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path('android/app/src/main/res')
+          files = list(root.glob('values*/styles.xml'))
+          if not files:
+              raise SystemExit('Android theme styles.xml not found')
+          for path in files:
+              source = path.read_text()
+              def patch(match):
+                  block = match.group(0)
+                  block = re.sub(r'<item name="android:windowBackground">.*?</item>', '<item name="android:windowBackground">#131314</item>', block, flags=re.S)
+                  if 'name="android:windowBackground"' not in block:
+                      block = block.replace('</style>', '    <item name="android:windowBackground">#131314</item>\\n</style>')
+                  if 'Launch' in match.group(1):
+                      block = re.sub(r'<item name="android:windowSplashScreenBackground">.*?</item>', '<item name="android:windowSplashScreenBackground">#131314</item>', block, flags=re.S)
+                      if 'name="android:windowSplashScreenBackground"' not in block:
+                          block = block.replace('</style>', '    <item name="android:windowSplashScreenBackground">#131314</item>\\n</style>')
+                  return block
+              source = re.sub(r'<style\\b([^>]*)>[\\s\\S]*?</style>', patch, source)
+              path.write_text(source)
+          print('Native Android launch themes set to dark background.')
+          PY
       - name: Apply official Nihal AI launcher icon
         run: |
           mkdir -p /tmp/nihal-icon
