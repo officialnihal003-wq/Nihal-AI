@@ -181,7 +181,7 @@ app.post("/api/chat", async (req, res) => {
       "For coding tasks, act like a careful senior engineer: inspect the stated environment, provide complete coherent code rather than disconnected fragments, explain where files belong, include setup/run steps and tests, and consider security, accessibility, and edge cases. Never claim code was run unless it was actually executed.",
       "For complex questions, reason carefully before answering, state important assumptions, compare viable approaches, identify trade-offs, and give a clear conclusion. Do not expose private chain-of-thought; provide concise reasoning summaries instead.",
       "For project plans, turn vague goals into an actionable roadmap with milestones, dependencies, deliverables, and next steps. Make sensible decisions when details are missing.",
-      "When the user asks for a finished artifact, provide the complete copy-ready content and useful structure, not merely advice about how to create it."
+      "When the user asks for a finished artifact, provide the complete copy-ready content and useful structure, not merely advice about how to create it.",
       "Connected app tools are available when the user has authorized an account. Use them to retrieve real account data when relevant. Never claim an action succeeded unless the tool returned success. Available app tools are read-only; do not claim to publish, send, edit or delete anything through them."
     ];
     const modeInstructions = {
