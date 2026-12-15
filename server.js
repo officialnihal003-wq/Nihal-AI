@@ -1087,6 +1087,33 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
   return res.json(payload);
 }
 
+app.get("/api/diagnostics/image-ratio", async (_req, res) => {
+  try {
+    // Synthetic square source exercises the exact same production post-processor
+    // without consuming any external image-provider quota.
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" fill="#160b28"/><circle cx="512" cy="300" r="230" fill="#d92735"/><path d="M220 800 L220 520 L512 390 L804 520 L804 800 Z" fill="#080812"/></svg>');
+    let result = null;
+    let statusCode = 200;
+    const mockRes = {
+      json(value) { result = value; return value; },
+      status(code) { statusCode = code; return this; }
+    };
+    await sendGeneratedImage(mockRes, { image: svg.toString("base64"), mimeType: "image/svg+xml", provider: "internal-ratio-test" }, "YouTube horror thumbnail 16:9", 1280, 720);
+    if (statusCode !== 200 || !result?.image) return res.status(502).json({ ok: false, statusCode, error: result?.error || "Post-processing returned no image." });
+    const verified = await sharp(Buffer.from(result.image, "base64")).metadata();
+    const ok = verified.width === 1280 && verified.height === 720 && result.dimensions === "1280x720";
+    return res.status(ok ? 200 : 502).json({
+      ok, test: "square-source-to-16:9-output", sourceDimensions: result.sourceDimensions,
+      outputDimensions: verified.width + "x" + verified.height,
+      declaredDimensions: result.dimensions, aspectRatio: result.aspectRatio,
+      providerQuotaUsed: false
+    });
+  } catch (error) {
+    console.error("Image ratio diagnostic failed:", error.message || "unknown");
+    return res.status(500).json({ ok: false, error: error.message || "Diagnostic failed." });
+  }
+});
+
 app.post("/api/image", async (req, res) => {
   try {
     // A free public image provider is also available as a last-resort route,
