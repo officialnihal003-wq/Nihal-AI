@@ -742,13 +742,17 @@ app.post("/api/image", async (req, res) => {
       if (file.data.length > 11_200_000) return res.status(413).json({ error: "Reference image 8 MB se chhoti honi chahiye." });
     }
 
-    const textPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
+    let textPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
     const lowerPrompt = rawPrompt.toLowerCase();
+    const isYouTubeThumbnail = /youtube\\s*(?:video\\s*)?thumbnail|yt\\s*thumbnail|\\bthumbnail\\b/i.test(lowerPrompt);
     let width = 1024, height = 1024;
     if (/(thumbnail|banner|cover|landscape|youtube header|channel art|wallpaper)/i.test(lowerPrompt)) {
       width = 1280; height = 720;
     } else if (/(story|reel|shorts|portrait|poster|vertical|instagram story)/i.test(lowerPrompt)) {
       width = 768; height = 1280;
+    }
+    if (isYouTubeThumbnail) {
+      textPrompt += " Create a professional YouTube video thumbnail in a true 16:9 landscape composition (1280x720). Design for high click-through readability on a small mobile screen: one dominant expressive subject or focal object, strong foreground/background separation, dramatic but clean lighting, bold contrast, vivid controlled colours, clear visual hierarchy, and only short large readable text when the user requested wording or the topic clearly requires a headline. Keep all faces, objects and text safely inside the frame. Make the concept instantly understandable in under one second. Avoid tiny text, clutter, fake YouTube interface elements, borders, watermarks, unrelated logos, and generic template layouts. If a reference photo is attached, preserve the person's recognizable identity and use it as the main subject; do not replace their face with a different person.";
     }
 
     // Prefer Gemini image models for detailed composition and text fidelity.
