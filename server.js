@@ -588,52 +588,53 @@ app.post("/api/video", async (req, res) => {
       const host = new URL(uri).hostname;
       if (!(host.endsWith(".cdninstagram.com") || host === "cdninstagram.com" || host.endsWith(".fbcdn.net") || host === "fbcdn.net")) return res.status(422).json({ error: "Instagram video stream trusted public media host se nahi mila." });
     } else return res.status(400).json({ error: "Valid YouTube link paste karein." });
-    try {
-      const reply = await directVideoGemini(uri, title, description, platform);
-      return res.json({ reply, title, videoUrl: inputUrl, provider: "gemini-video", platform });
-    } catch (e) {
-      if (platform === "YouTube") {
-        let v;
+    if (platform === "YouTube") {
+      // A YouTube watch URL is not a Gemini Files API file_uri. Use real captions,
+      // then keep the prompt below Groq's configured 8K TPM ceiling.
+      let v;
+      try {
+        v = await getYouTubeTranscript(id);
+      } catch (localError) {
+        console.warn("Built-in YouTube captions unavailable; trying independent transcript source:", localError.message);
         try {
-          v = await getYouTubeTranscript(id);
-        } catch (localError) {
-          console.warn("Built-in YouTube captions unavailable; trying independent transcript source:", localError.message);
-          try {
-            v = await getExternalYouTubeTranscript(id);
-          } catch (externalError) {
-            console.warn("Independent transcript source unavailable:", externalError.message);
-          }
-        }
-        if (v?.transcript) {
-          const transcript = v.transcript.slice(0, 48000);
-          const p = "Analyze only the supplied YouTube captions, not visuals. Reply in Hindi/Hinglish with overview, detailed explanation, key points and a reconstructed spoken script. Label it caption-based, not an exact official transcript. Title: " + (v.title || "") + "\nLanguage: " + (v.language || "unknown") + "\nTranscript:\n" + transcript;
-          const fallbackMessages = [
-            { role: "system", content: "Analyze only supplied captions. Do not invent visuals or dialogue." },
-            { role: "user", content: p }
-          ];
-          let reply = "", captionProvider = "";
-          if (GROQ_API_KEY()) {
-            try {
-              reply = await groqChat(fallbackMessages);
-              captionProvider = "caption-fallback-groq";
-            } catch (groqError) {
-              console.warn("Groq caption analysis unavailable; trying Cloudflare AI:", groqError.message || "unknown");
-            }
-          }
-          if (!reply && CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
-            try {
-              reply = await cloudflareChat(fallbackMessages);
-              captionProvider = "caption-fallback-cloudflare";
-            } catch (cloudflareError) {
-              console.warn("Cloudflare caption analysis unavailable:", cloudflareError.message || "unknown");
-            }
-          }
-          if (!reply) throw new Error("Video captions mil gaye, lekin backup AI providers abhi unavailable hain. Thodi der baad retry karein.");
-          return res.json({ reply, title: v.title || "", transcript, videoUrl: inputUrl, provider: captionProvider, note: "Transcript-based analysis; video visuals were not accessible." });
+          v = await getExternalYouTubeTranscript(id);
+        } catch (externalError) {
+          console.warn("Independent transcript source unavailable:", externalError.message);
         }
       }
-      throw e;
+      if (v?.transcript) {
+        const fullTranscript = String(v.transcript);
+        const transcript = fullTranscript.slice(0, 10000);
+        const wasTrimmed = fullTranscript.length > transcript.length;
+        const p = "Analyze only the supplied YouTube captions, not visuals. Reply in the user's language; use natural Hinglish if the request is in Hinglish. Give: (1) overview, (2) detailed explanation, (3) key points, (4) useful examples/names, (5) concise summary. Do not invent visuals or dialogue. Clearly say this is caption-based analysis. " + (wasTrimmed ? "This is the beginning portion of a longer transcript; disclose that the transcript was shortened and do not claim to cover unseen portions. " : "") + "Title: " + (v.title || "") + "\nCaption language: " + (v.language || "unknown") + "\nTranscript:\n" + transcript;
+        const fallbackMessages = [
+          { role: "system", content: "You are a careful YouTube transcript analyst. Ground every claim in the supplied captions. Never invent video visuals or missing speech. Be concise but useful." },
+          { role: "user", content: p }
+        ];
+        let reply = "", captionProvider = "";
+        if (GROQ_API_KEY()) {
+          try {
+            reply = await groqChat(fallbackMessages);
+            captionProvider = "caption-fallback-groq";
+          } catch (groqError) {
+            console.warn("Groq caption analysis unavailable; trying Cloudflare AI:", groqError.message || "unknown");
+          }
+        }
+        if (!reply && CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
+          try {
+            reply = await cloudflareChat(fallbackMessages);
+            captionProvider = "caption-fallback-cloudflare";
+          } catch (cloudflareError) {
+            console.warn("Cloudflare caption analysis unavailable:", cloudflareError.message || "unknown");
+          }
+        }
+        if (!reply) throw new Error("YouTube captions mil gaye, lekin Groq/Cloudflare AI abhi response nahi de rahe. Render logs mein provider ka exact error check karein.");
+        return res.json({ reply, title: v.title || "", transcript, videoUrl: inputUrl, provider: captionProvider, note: "Transcript-based analysis; video visuals were not accessible." + (wasTrimmed ? " Transcript shortened to fit the AI provider's request limit." : "") });
+      }
+      throw new Error("Is YouTube video ke captions/transcript available nahi mile. Public captions wala video try karein.");
     }
+    const reply = await directVideoGemini(uri, title, description, platform);
+    return res.json({ reply, title, videoUrl: inputUrl, provider: "gemini-video", platform });
   } catch (e) {
     console.error("Video analysis failed:", e.message);
     res.status(e.status || 502).json({ error: "Video access/analysis failed: " + (e.message || "unknown error") });
