@@ -934,9 +934,14 @@ app.post("/api/image", async (req, res) => {
 
     const refinedPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
     const textPrompt = String(refinedPrompt || "").trim() + "\n\nNON-NEGOTIABLE ORIGINAL USER BRIEF: " + rawPrompt + "\nSUBJECT FIDELITY: Follow the original brief exactly. Do not add any person, woman, man, face, character, animal, object, logo, or scene unless explicitly requested. Never replace the requested subject with an unrelated portrait or stock-style image.";
+    if (/\\b(?:youtube|yt)\\s+channel\\b/i.test(rawPrompt) && /\\b(?:bana|banaa|banao|banado|bna|bnaa|create|make|design|generate)\\b/i.test(rawPrompt)) {
+      textPrompt += "\\n\\nASSET DIRECTION: Create a polished YouTube channel branding visual, not a person portrait. If no niche or channel name is supplied, use a neutral, premium abstract creator-brand concept; do not invent a channel name or niche. No people or faces.";
+    }
     const lowerPrompt = rawPrompt.toLowerCase();
     let width = 1024, height = 1024;
-    if (/(thumbnail|banner|cover|landscape|youtube header|channel art|wallpaper)/i.test(lowerPrompt)) {
+    if (/(logo|avatar|profile\\s*picture|\\bdp\\b)/i.test(lowerPrompt)) {
+      width = 1024; height = 1024;
+    } else if (/(thumbnail|banner|cover|landscape|youtube header|youtube\\s+channel|channel art|wallpaper)/i.test(lowerPrompt)) {
       width = 1280; height = 720;
     } else if (/(story|reel|shorts|portrait|poster|vertical|instagram story)/i.test(lowerPrompt)) {
       width = 768; height = 1280;
