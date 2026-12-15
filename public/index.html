@@ -1192,7 +1192,26 @@ async function handleCloudSession(user){
   chatSessions=Array.from(byId.values()).sort((a,b)=>(b.updated||0)-(a.updated||0)).slice(0,80);localStorage.setItem("nihal-cloud-owner",user.id);cloudSyncEnabled=true;
   if(!chatSessions.length)chatSessions=[{id:makeId(),title:"New chat",project:"",updated:Date.now(),messages:[]}];
   activeSession=chatSessions.find(x=>x.id===activeChatId)||chatSessions[0];activeChatId=activeSession.id;messages=activeSession.messages||[];activeProject=activeSession.project||"";
-  persistWorkspace();render();renderChatLibrary();renderImageLibrary();
+  persistWorkspace();
+// AdMob banner integration. Uses Google's official test ad unit until the app is store-listed and reviewed.
+(async function initNihalAdMob(){
+  try {
+    const cap = window.Capacitor;
+    const admob = cap?.Plugins?.AdMob;
+    if (!cap?.isNativePlatform?.() || !admob) return;
+    await admob.initialize({ initializeForTesting: true });
+    await admob.showBanner({
+      adId: 'ca-app-pub-3940256099942544/6300978111',
+      adSize: 'ADAPTIVE_BANNER',
+      position: 'BOTTOM_CENTER',
+      margin: 0,
+      isTesting: true
+    });
+  } catch (error) {
+    console.warn('AdMob test banner unavailable:', error?.message || error);
+  }
+})();
+\nrender();renderChatLibrary();renderImageLibrary();
   await syncCloudNow();
   cloudStatus("Cloud sync active · "+user.email+" · "+chatSessions.length+" chats");closeCloudAuth();
  }catch(error){cloudStatus("Cloud sync error: "+(error.message||"Check Supabase table and RLS setup."));}
