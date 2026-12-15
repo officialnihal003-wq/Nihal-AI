@@ -187,15 +187,120 @@ function registerConnectorRoutes(app) {
   });
 }
 
+
+const pendingConnectorActions = new Map();
+function pendingId(req) {
+  for (const part of String(req.headers.cookie || "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === "nihal_pending_action") return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return "";
+}
+function setPendingCookie(res, id) {
+  res.append("Set-Cookie", "nihal_pending_action=" + encodeURIComponent(id) + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600");
+}
+function clearPendingCookie(res) {
+  res.append("Set-Cookie", "nihal_pending_action=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
+}
+function stageAction(req, res, action) {
+  const id = crypto.randomBytes(18).toString("hex");
+  pendingConnectorActions.set(id, { action, createdAt: Date.now() });
+  setPendingCookie(res, id);
+  return { pendingConfirmation: true, action: action.type, preview: action.preview, message: "Nothing has been changed or sent yet. Review this preview and explicitly reply CONFIRM to execute it, or CANCEL to discard it." };
+}
+async function executePending(req, res) {
+  const id = pendingId(req), pending = pendingConnectorActions.get(id);
+  if (!id || !pending || Date.now() - pending.createdAt > 10 * 60 * 1000) {
+    clearPendingCookie(res);
+    return { success: false, message: "There is no valid pending action. Prepare it again." };
+  }
+  const a = pending.action;
+  try {
+    let result;
+    if (a.type === "github_file") {
+      const t = tokenFor(req, "github");
+      if (!t?.accessToken) throw new Error("GitHub is no longer connected.");
+      const api = "https://api.github.com/repos/" + encodeURIComponent(a.owner) + "/" + encodeURIComponent(a.repo) + "/contents/" + a.path.split("/").map(encodeURIComponent).join("/");
+      let existing = null;
+      try { existing = await jsonFetch(api + "?ref=" + encodeURIComponent(a.branch), { headers: { Authorization: "Bearer " + t.accessToken, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } }); } catch {}
+      const payload = { message: a.message, content: Buffer.from(a.content, "utf8").toString("base64"), branch: a.branch };
+      if (existing?.sha) payload.sha = existing.sha;
+      result = await jsonFetch(api, { method: "PUT", headers: { Authorization: "Bearer " + t.accessToken, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      result = { commit: result.commit?.html_url, file: result.content?.html_url, sha: result.commit?.sha };
+    } else if (a.type === "gmail_send") {
+      const access = await googleAccess(req);
+      const raw = ["To: " + a.to, "Subject: " + a.subject, "Content-Type: text/plain; charset=UTF-8", "", a.body].join("\r\n");
+      const encoded = Buffer.from(raw, "utf8").toString("base64url");
+      result = await jsonFetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ raw: encoded }) });
+      result = { messageId: result.id, threadId: result.threadId, sent: true };
+    } else if (a.type === "calendar_event") {
+      const access = await googleAccess(req);
+      result = await jsonFetch("https://www.googleapis.com/calendar/v3/calendars/primary/events", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ summary: a.summary, description: a.description || "", start: { dateTime: a.start, timeZone: a.timeZone || "Asia/Kolkata" }, end: { dateTime: a.end, timeZone: a.timeZone || "Asia/Kolkata" }, location: a.location || "" }) });
+      result = { id: result.id, htmlLink: result.htmlLink, summary: result.summary, created: true };
+    } else if (a.type === "instagram_publish") {
+      const t = tokenFor(req, "instagram");
+      if (!t?.accessToken) throw new Error("Instagram is no longer connected.");
+      const accountId = a.accountId;
+      const container = await jsonFetch("https://graph.instagram.com/" + encodeURIComponent(accountId) + "/media", { method: "POST", headers: { Authorization: "Bearer " + t.accessToken, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ image_url: a.imageUrl, caption: a.caption }) });
+      result = await jsonFetch("https://graph.instagram.com/" + encodeURIComponent(accountId) + "/media_publish", { method: "POST", headers: { Authorization: "Bearer " + t.accessToken, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ creation_id: container.id }) });
+      result = { id: result.id, published: true };
+    } else throw new Error("Unknown pending action.");
+    pendingConnectorActions.delete(id);
+    clearPendingCookie(res);
+    return { success: true, action: a.type, result };
+  } catch (error) {
+    return { success: false, action: a.type, message: error.message || "Action failed. The pending action remains available for retry." };
+  }
+}
+
 const connectorFunctionDeclarations = [
   { name: "list_github_repositories", description: "List repositories available to the connected GitHub account.", parameters: { type: "OBJECT", properties: {}, required: [] } },
   { name: "get_youtube_channel", description: "Get the connected YouTube channel profile and statistics.", parameters: { type: "OBJECT", properties: {}, required: [] } },
   { name: "search_google_drive", description: "Search files in the connected Google Drive by name.", parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "Words in the file name to search for." } }, required: ["query"] } },
   { name: "list_google_calendar_events", description: "List upcoming events in the connected primary Google Calendar.", parameters: { type: "OBJECT", properties: {}, required: [] } },
   { name: "list_gmail_messages", description: "List recent messages in the connected Gmail inbox.", parameters: { type: "OBJECT", properties: {}, required: [] } },
-  { name: "get_instagram_account", description: "Get the connected Instagram professional account profile.", parameters: { type: "OBJECT", properties: {}, required: [] } }
-];
-async function runConnectorTool(req, name, args = {}) {
+  { name: "get_instagram_account", description: "Get the connected Instagram professional account profile.", parameters: { type: "OBJECT", properties: {}, required: [] } },
+
+  { name: "prepare_github_file_change", description: "Prepare but do NOT yet commit a file change to an authorized GitHub repository. Always show the exact file path, branch, commit message and content summary; ask the user to reply CONFIRM before execution.", parameters: { type: "OBJECT", properties: { owner: { type: "STRING" }, repo: { type: "STRING" }, path: { type: "STRING" }, branch: { type: "STRING" }, message: { type: "STRING" }, content: { type: "STRING" } }, required: ["owner", "repo", "path", "branch", "message", "content"] } },
+  { name: "prepare_gmail_send", description: "Prepare a Gmail message but do NOT send it yet. Show recipient, subject and body preview; require explicit CONFIRM in a later user message.", parameters: { type: "OBJECT", properties: { to: { type: "STRING" }, subject: { type: "STRING" }, body: { type: "STRING" } }, required: ["to", "subject", "body"] } },
+  { name: "prepare_calendar_event", description: "Prepare a Google Calendar event but do NOT create it yet. Show summary, start/end, timezone and require explicit CONFIRM in a later user message.", parameters: { type: "OBJECT", properties: { summary: { type: "STRING" }, description: { type: "STRING" }, start: { type: "STRING" }, end: { type: "STRING" }, timeZone: { type: "STRING" }, location: { type: "STRING" } }, required: ["summary", "start", "end"] } },
+  { name: "prepare_instagram_publish", description: "Prepare an Instagram image post but do NOT publish it yet. Image URL must be publicly accessible HTTPS. Show image URL and caption; require explicit CONFIRM in a later user message.", parameters: { type: "OBJECT", properties: { imageUrl: { type: "STRING" }, caption: { type: "STRING" } }, required: ["imageUrl", "caption"] } },
+  { name: "confirm_pending_action", description: "Execute the one pending external write action only when the current user message explicitly confirms it (for example CONFIRM, yes send it, publish it, create it, commit it).", parameters: { type: "OBJECT", properties: {}, required: [] } },
+  { name: "cancel_pending_action", description: "Discard the pending external write action without executing it.", parameters: { type: "OBJECT", properties: {}, required: [] } },
+ ];
+async function runConnectorTool(req, name, args = {}, res, allowConfirmation = false) {
+  if (name === "prepare_github_file_change") {
+    const owner=String(args.owner||"").trim(), repo=String(args.repo||"").trim(), path=String(args.path||"").trim(), branch=String(args.branch||"main").trim(), message=String(args.message||"").trim(), content=String(args.content||"");
+    if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo)||!path||path.startsWith("/")||path.split("/").some(x=>!x||x===".."||x==="." )||content.length>120000)throw new Error("Invalid GitHub file change or content too large.");
+    if(!tokenFor(req,"github")?.accessToken)throw new Error("Connect GitHub first.");
+    return stageAction(req,res,{type:"github_file",owner,repo,path,branch,message,content,preview:{repository:owner+"/"+repo,file:path,branch,commitMessage:message,contentCharacters:content.length}});
+  }
+  if (name === "prepare_gmail_send") {
+    const to=String(args.to||"").trim(),subject=String(args.subject||"").trim(),body=String(args.body||"");
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)||!subject||!body||body.length>30000)throw new Error("Provide a valid recipient, subject and message body.");
+    if(!tokenFor(req,"google")?.refreshToken)throw new Error("Connect Google first.");
+    return stageAction(req,res,{type:"gmail_send",to,subject,body,preview:{to,subject,body:body.slice(0,1800)}});
+  }
+  if (name === "prepare_calendar_event") {
+    const summary=String(args.summary||"").trim(),start=String(args.start||""),end=String(args.end||""),timeZone=String(args.timeZone||"Asia/Kolkata");
+    if(!summary||!Number.isFinite(Date.parse(start))||!Number.isFinite(Date.parse(end))||Date.parse(end)<=Date.parse(start))throw new Error("Provide a valid event title and ISO start/end date-time.");
+    if(!tokenFor(req,"google")?.refreshToken)throw new Error("Connect Google first.");
+    return stageAction(req,res,{type:"calendar_event",summary,description:String(args.description||""),start,end,timeZone,location:String(args.location||""),preview:{summary,start,end,timeZone,location:String(args.location||"")}});
+  }
+  if (name === "prepare_instagram_publish") {
+    const imageUrl=String(args.imageUrl||"").trim(),caption=String(args.caption||"");
+    if(!/^https:\\/\\//i.test(imageUrl)||imageUrl.length>2000||caption.length>2200)throw new Error("Instagram image must be a public HTTPS URL; caption must be under 2,200 characters.");
+    if(!tokenFor(req,"instagram")?.accessToken)throw new Error("Connect Instagram first.");
+    const account=await jsonFetch("https://graph.instagram.com/me?fields=id,username",{headers:{Authorization:"Bearer "+tokenFor(req,"instagram").accessToken}});
+    return stageAction(req,res,{type:"instagram_publish",accountId:account.id,imageUrl,caption,preview:{account:account.username||account.id,imageUrl,caption}});
+  }
+  if (name === "confirm_pending_action") {
+    if(!allowConfirmation) return {success:false,message:"The user has not explicitly confirmed this pending action in the current message. Ask them to reply CONFIRM."};
+    return executePending(req,res);
+  }
+  if (name === "cancel_pending_action") {
+    const id=pendingId(req); if(id)pendingConnectorActions.delete(id);clearPendingCookie(res);return {cancelled:true,message:"Pending action discarded; nothing was changed."};
+  }
   if (name === "list_github_repositories") {
     const t = tokenFor(req, "github");
     if (!t?.accessToken) return { connected: false, message: "GitHub is not connected yet." };
