@@ -1,4 +1,4 @@
-name: Image generation live test # rerun after zimage fallback deployment
+name: Image generation live test # rerun after seed-range correction
 on:
   push:
     branches: [main]
