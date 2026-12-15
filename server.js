@@ -203,6 +203,23 @@ app.post("/api/chat", async (req, res) => {
     if (search) rules.push("ADVANCED RESEARCH MODE: Search the web for the key claims; prioritize primary and authoritative sources; compare multiple independent sources where possible; include dates for time-sensitive information; clearly separate verified facts, interpretation and uncertainty; cite sources inline using their titles/URLs where supported; finish with a concise findings summary and source list. Never invent sources, quotations, statistics or citations. If search results are insufficient, state the limitation.");
 
 
+    // Deterministically route explicit GitHub repository-list requests through the
+    // authenticated connector instead of relying on the model to choose a function call.
+    if (/(?:github|git\\s*hub).*(?:repos?|repositories)|(?:repos?|repositories).*(?:github|list|show|dikha|bata|mere)/i.test(String(prompt || ""))) {
+      const result = await runConnectorTool(req, "list_github_repositories", {}, res, false);
+      if (result?.connected === false) {
+        return res.json({ reply: "GitHub account is not connected in this browser session. Please reconnect GitHub from Connectors.", provider: "connector" });
+      }
+      if (result?.error) {
+        return res.json({ reply: "GitHub se repositories read nahi ho paayi: " + result.error, provider: "connector" });
+      }
+      const repos = result?.repositories || [];
+      const listing = repos.length
+        ? repos.map((r, i) => (i + 1) + ". " + r.name + (r.private ? " (Private)" : " (Public)") + " — branch: " + (r.defaultBranch || "unknown") + "\\n" + r.url).join("\\n")
+        : "Connected GitHub account par koi repository nahi mili.";
+      return res.json({ reply: "GitHub repositories (" + repos.length + "):\\n\\n" + listing, sources: [], searchQueries: [], provider: "connector" });
+    }
+
     const body = {
       systemInstruction: { parts: [{ text: rules.join(" ") }] },
       contents,
