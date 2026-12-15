@@ -27,7 +27,7 @@ jobs:
           node-version: 24
       - name: Create lockfile and apply non-breaking security fixes
         run: |
-          npm install --package-lock-only --ignore-scripts
+          npm install --package-lock-only --package-lock=true --ignore-scripts
           npm audit fix --ignore-scripts || true
           npm ci --ignore-scripts
       - name: Report remaining advisories
