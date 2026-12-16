@@ -1,41 +1,75 @@
 import { Capacitor } from '@capacitor/core';
-import { AdMob, BannerAdSize, BannerAdPosition, BannerAdPluginEvents } from '@capacitor-community/admob';
-const LIVE_BANNER_ID = 'ca-app-pub-3940256099942544/6300978111';
-let started = false, attempts = 0, listenersReady = false;
+import { AdMob, NativeAdFeed, NativeAdTemplate } from '@capacitor-community/admob';
+
+const NATIVE_AD_UNIT_ID = 'ca-app-pub-4744014068555059/5391484825';
+const FEED_ID = 'nihal-chat-feed';
+let started = false;
+let attempts = 0;
+
 async function report(event, detail = '') {
   const safeDetail = String(detail || '').slice(0, 450);
   console.info('[Nihal AI AdMob]', event, safeDetail);
-  try { await fetch('/api/admob-diagnostic',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event,detail:safeDetail,platform:Capacitor.getPlatform()}),keepalive:true}); } catch (_) {}
+  try {
+    await fetch('/api/admob-diagnostic', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event, detail: safeDetail, platform: Capacitor.getPlatform() }),
+      keepalive: true
+    });
+  } catch (_) {}
 }
-async function installListeners() {
-  if (listenersReady) return;
-  listenersReady = true;
-  await AdMob.addListener(BannerAdPluginEvents.Loaded, () => report('banner_loaded'));
-  await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, error => report('banner_failed_to_load', error?.message || JSON.stringify(error)));
-  await AdMob.addListener(BannerAdPluginEvents.SizeChanged, size => report('banner_size_changed', JSON.stringify(size)));
-}
+
 async function startNihalAdMob() {
   if (started) return;
-  if (!Capacitor.isNativePlatform()) { await report('skipped_not_native','Capacitor native bridge not detected'); return; }
-  started = true; attempts += 1;
+  if (!Capacitor.isNativePlatform()) {
+    await report('skipped_not_native', 'Native AdMob feed is Android/iOS only; web preview does not request ads.');
+    return;
+  }
+
+  started = true;
+  attempts += 1;
   try {
-    await report('starting','attempt '+attempts);
+    await report('starting_native_ads', 'attempt ' + attempts);
+
     let consent = await AdMob.requestConsentInfo();
-    if (consent.isConsentFormAvailable && String(consent.status).toUpperCase().includes('REQUIRED')) consent = await AdMob.showConsentForm();
-    const consentStatus = String(consent.status || '').toUpperCase();
-    const canRequestAds = consent.canRequestAds === true || consentStatus === 'NOT_REQUIRED';
-    if (!canRequestAds) { started=false; await report('blocked_by_consent',JSON.stringify({status:consent.status,canRequestAds:consent.canRequestAds})); return; }
-    await report('consent_cleared',JSON.stringify({status:consent.status,canRequestAds}));
-    await installListeners();
-    await new Promise(resolve => setTimeout(resolve, 1800));
+    if (consent.isConsentFormAvailable && String(consent.status).toUpperCase().includes('REQUIRED')) {
+      consent = await AdMob.showConsentForm();
+    }
+
+    const status = String(consent.status || '').toUpperCase();
+    const canRequestAds = consent.canRequestAds === true || status === 'NOT_REQUIRED';
+    if (!canRequestAds) {
+      started = false;
+      await report('blocked_by_consent', JSON.stringify({ status: consent.status, canRequestAds }));
+      return;
+    }
+
     await AdMob.initialize();
-    await AdMob.showBanner({adId:LIVE_BANNER_ID,adSize:BannerAdSize.ADAPTIVE_BANNER,position:BannerAdPosition.BOTTOM_CENTER,margin:0});
-    await report('banner_request_submitted','live ad unit configured');
+    await NativeAdFeed.create({
+      feedId: FEED_ID,
+      adId: NATIVE_AD_UNIT_ID,
+      template: NativeAdTemplate.Medium,
+      isTesting: false,
+      androidScrollSnapshot: true,
+      style: {
+        backgroundColor: '#192638',
+        cornerRadius: 16,
+        headlineColor: '#f5f8ff',
+        bodyColor: '#b8c7da',
+        callToActionBackgroundColor: '#8ab4f8',
+        callToActionTextColor: '#101827'
+      }
+    });
+
+    window.dispatchEvent(new Event('nihal-native-ads-ready'));
+    await report('native_feed_created', 'Production native ad unit configured; Google SDK controls ad rendering and clicks.');
   } catch (error) {
-    started=false; await report('startup_error',error?.message || String(error));
-    if (attempts < 3) setTimeout(startNihalAdMob,3500);
+    started = false;
+    await report('native_feed_startup_error', error?.message || String(error));
+    if (attempts < 3) setTimeout(startNihalAdMob, 5000);
   }
 }
-function boot(){setTimeout(startNihalAdMob,1800);}
-if(document.readyState==='complete'||document.readyState==='interactive')boot();
-else window.addEventListener('DOMContentLoaded',boot,{once:true});
+
+function boot() { setTimeout(startNihalAdMob, 1800); }
+if (document.readyState === 'complete' || document.readyState === 'interactive') boot();
+else window.addEventListener('DOMContentLoaded', boot, { once: true });
