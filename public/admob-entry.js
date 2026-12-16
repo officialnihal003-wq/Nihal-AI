@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
-import { AdMob, NativeAdFeed, NativeAdPluginEvents, NativeAdTemplate } from '@capacitor-community/admob';
+import { AdMob, BannerAdPluginEvents, BannerAdPosition, BannerAdSize, NativeAdFeed, NativeAdPluginEvents, NativeAdTemplate } from '@capacitor-community/admob';
 
+const BANNER_AD_UNIT_ID = 'ca-app-pub-4744014068555059/1833201548';
 const NATIVE_AD_UNIT_ID = 'ca-app-pub-4744014068555059/5391484825';
 const FEED_ID = 'nihal-chat-feed';
 let started = false;
@@ -49,6 +50,29 @@ async function startNihalAdMob() {
     }
 
     await AdMob.initialize();
+
+    // Load the existing production banner independently so a banner failure
+    // never prevents native feed ads from initializing.
+    try {
+      await AdMob.addListener(BannerAdPluginEvents.Loaded, () => report('banner_ad_loaded', 'Production banner loaded.'));
+      await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, event => report('banner_ad_failed_to_load', JSON.stringify({ message: event?.message || event })));
+      await AdMob.addListener(BannerAdPluginEvents.SizeChanged, size => {
+        const app = document.querySelector('.app');
+        if (app) app.style.paddingBottom = size?.height > 0 ? (size.height + 12) + 'px' : '';
+        report('banner_ad_size_changed', JSON.stringify({ width: size?.width, height: size?.height }));
+      });
+      await AdMob.showBanner({
+        adId: BANNER_AD_UNIT_ID,
+        adSize: BannerAdSize.ADAPTIVE_BANNER,
+        position: BannerAdPosition.BOTTOM_CENTER,
+        margin: 0,
+        isTesting: false
+      });
+      await report('banner_ad_request_started', 'Production banner request submitted.');
+    } catch (bannerError) {
+      await report('banner_ad_startup_error', bannerError?.message || String(bannerError));
+    }
+
     const feed = await NativeAdFeed.create({
       feedId: FEED_ID,
       adId: NATIVE_AD_UNIT_ID,
