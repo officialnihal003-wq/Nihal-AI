@@ -10,11 +10,9 @@ let attempts = 0;
 
 async function report(event, detail = '') {
   const safeDetail = String(detail || '').slice(0, 450);
+  // Keep ad diagnostics in developer logs/server telemetry only. Never write
+  // provider errors into the chat/status UI where users can see raw SDK output.
   console.info('[Nihal AI AdMob]', event, safeDetail);
-  if (/failed|error|blocked/i.test(event)) {
-    const statusEl = document.getElementById('status');
-    if (statusEl) statusEl.textContent = 'AdMob: ' + event + (safeDetail ? ' · ' + safeDetail : '');
-  }
   try {
     await fetch('/api/admob-diagnostic', {
       method: 'POST',
@@ -80,14 +78,14 @@ async function startNihalAdMob() {
       androidScrollSnapshot: true,
       style: {
         backgroundColor: '#131314',
-        cornerRadius: 0,
+        cornerRadius: 12,
         headlineColor: '#f5f8ff',
-        headlineFontSize: 18,
+        headlineFontSize: 16,
         bodyColor: '#d1d5db',
-        bodyFontSize: 14,
+        bodyFontSize: 13,
         callToActionBackgroundColor: '#8ab4f8',
         callToActionTextColor: '#101827',
-        callToActionFontSize: 14
+        callToActionFontSize: 13
       }
     });
     await feed.addListener(NativeAdPluginEvents.Loaded, event => report('production_native_ad_loaded', JSON.stringify({ slotKey: event.slotKey })));
