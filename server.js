@@ -102,7 +102,7 @@ app.post("/api/admin-notify", limitApiRequests({
         from: "Nihal AI <onboarding@resend.dev>",
         to: ["officialnihal003@gmail.com"],
         subject,
-        html: "<div style='font-family:Arial,sans-serif;line-height:1.6'><h2>" + subject + "</h2><p><b>User:</b> " + safeEmail + "</p><p><b>Event:</b> " + event + "</p><p><b>Time (IST):</b> " + sentAt + "</p></div>"
+        html: "<div style='font-family:Arial,sans-serif;line-height:1.6;color:#172337'><h2>" + subject + "</h2><p><b>User:</b> " + safeEmail + "</p><p><b>Event:</b> " + event + "</p><p><b>Time (IST):</b> " + sentAt + "</p><p style='margin:24px 0'><a href='https://nihal-ai-node.onrender.com/admin.html' style='background:#172337;color:#fff;padding:13px 20px;border-radius:9px;text-decoration:none;font-weight:bold'>Open Nihal AI Dashboard</a></p><p style='font-size:12px;color:#667085'>Sign in with your authorized admin account to view downloads, app usage and AdMob revenue.</p></div>"
       }),
       signal: AbortSignal.timeout(15000)
     });
