@@ -724,6 +724,33 @@ app.post("/api/chat", async (req, res) => {
           console.error("Groq chat fallback failed:", JSON.stringify({ status: groqError.status || null, message: String(groqError.message || "unknown").slice(0, 400) }));
         }
       }
+      // Last-resort automatic free-model fallback: Gemini daily quota and
+      // Groq TPM limits can both be exhausted. Try currently advertised
+      // OpenRouter free text models before the Cloudflare backup.
+      if (!fallbackReply && OPENROUTER_API_KEY()) {
+        try {
+          const freeModels = await getOpenRouterFreeModels();
+          const textModels = freeModels.filter(item => !item.vision);
+          const preferred = textModels.filter(item => /qwen|deepseek|llama|gemma|mistral/i.test(item.id + " " + item.name));
+          const candidates = [...preferred, ...textModels.filter(item => !preferred.includes(item))].slice(0, 4);
+          for (const candidate of candidates) {
+            try {
+              fallbackReply = await openRouterChat(candidate.id, contents, rules.join(" "));
+              provider = "openrouter-fallback";
+              console.info("Automatic OpenRouter free-model fallback succeeded:", candidate.id);
+              break;
+            } catch (openRouterError) {
+              console.warn("OpenRouter free-model fallback failed:", JSON.stringify({
+                model: candidate.id,
+                status: openRouterError.status || null,
+                message: String(openRouterError.message || "unknown").slice(0, 240)
+              }));
+            }
+          }
+        } catch (catalogueError) {
+          console.warn("OpenRouter free-model catalogue unavailable for automatic fallback:", String(catalogueError.message || "unknown").slice(0, 240));
+        }
+      }
       if (!fallbackReply && CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
         try {
           fallbackReply = await cloudflareChat(fallbackMessages);
