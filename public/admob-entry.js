@@ -75,7 +75,7 @@ async function startNihalAdMob() {
     const feed = await NativeAdFeed.create({
       feedId: FEED_ID,
       adId: NATIVE_AD_UNIT_ID,
-      template: NativeAdTemplate.Medium,
+      template: NativeAdTemplate.Small,
       isTesting: true,
       androidScrollSnapshot: true,
       style: {
