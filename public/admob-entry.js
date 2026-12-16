@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { AdMob, NativeAdFeed, NativeAdTemplate } from '@capacitor-community/admob';
+import { AdMob, NativeAdFeed, NativeAdPluginEvents, NativeAdTemplate } from '@capacitor-community/admob';
 
 const NATIVE_AD_UNIT_ID = 'ca-app-pub-4744014068555059/5391484825';
 const FEED_ID = 'nihal-chat-feed';
@@ -45,7 +45,7 @@ async function startNihalAdMob() {
     }
 
     await AdMob.initialize();
-    await NativeAdFeed.create({
+    const feed = await NativeAdFeed.create({
       feedId: FEED_ID,
       adId: NATIVE_AD_UNIT_ID,
       template: NativeAdTemplate.Medium,
@@ -60,6 +60,10 @@ async function startNihalAdMob() {
         callToActionTextColor: '#101827'
       }
     });
+    await feed.addListener(NativeAdPluginEvents.Loaded, event => report('native_ad_loaded', JSON.stringify({ slotKey: event.slotKey })));
+    await feed.addListener(NativeAdPluginEvents.FailedToLoad, event => report('native_ad_failed_to_load', JSON.stringify({ slotKey: event.slotKey, message: event.message })));
+    await feed.addListener(NativeAdPluginEvents.AdImpression, event => report('native_ad_impression', JSON.stringify({ slotKey: event.slotKey })));
+    await feed.addListener(NativeAdPluginEvents.AdPaid, event => report('native_ad_paid', JSON.stringify({ slotKey: event.slotKey, valueMicros: event.valueMicros, currencyCode: event.currencyCode })));
 
     window.dispatchEvent(new Event('nihal-native-ads-ready'));
     await report('native_feed_created', 'Production native ad unit configured; Google SDK controls ad rendering and clicks.');
