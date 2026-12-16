@@ -84,8 +84,7 @@ app.get("/api/monetag-postback", async (req, res) => {
 
     if (!["impression", "click"].includes(eventType) ||
         !["valued", "non_valued"].includes(rewardType) ||
-        !/^\d+$/.test(zoneId) || zoneId !== "12503981" ||
-        (subZoneId && !/^\d+$/.test(subZoneId)) ||
+        zoneId !== "12503979" || subZoneId !== "12503981" ||
         !ymid || !/^[A-Za-z0-9._-]+$/.test(ymid) ||
         (telegramId && !/^\d+$/.test(telegramId)) ||
         !Number.isFinite(estimatedPrice) || estimatedPrice < 0 || estimatedPrice > 1000) {
