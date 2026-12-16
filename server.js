@@ -53,6 +53,73 @@ app.post("/api/admob-diagnostic", (req, res) => {
   res.json({ ok: true });
 });
 
+// Send verified account activity alerts to the Nihal AI admin through Resend.
+// The client never receives or handles the Resend API key.
+const adminNoticeRecent = new Map();
+app.post("/api/admin-notify", limitApiRequests({
+  windowMs: 60 * 1000, max: 8,
+  message: "Notification limit reached. Please try again later."
+}), async (req, res) => {
+  try {
+    const accessToken = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    const event = String(req.body?.event || "");
+    if (!accessToken || !["user_signup", "user_login", "app_first_open"].includes(event)) {
+      return res.status(400).json({ error: "Invalid notification request." });
+    }
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const anonKey = process.env.SUPABASE_ANON_KEY;
+    const resendKey = process.env.RESEND_API_KEY;
+    if (!supabaseUrl || !anonKey) return res.status(503).json({ error: "Account verification is not configured." });
+    if (!resendKey) return res.status(503).json({ error: "Email notifications are not configured." });
+
+    const verify = await fetch(supabaseUrl.replace(/\/$/, "") + "/auth/v1/user", {
+      headers: { apikey: anonKey, Authorization: "Bearer " + accessToken },
+      signal: AbortSignal.timeout(10000)
+    });
+    const user = await verify.json().catch(() => ({}));
+    if (!verify.ok || !user.id || !user.email) return res.status(401).json({ error: "Account verification failed." });
+
+    const dedupeKey = user.id + ":" + event + ":" + new Date().toISOString().slice(0, 10);
+    if (adminNoticeRecent.has(dedupeKey)) return res.json({ ok: true, duplicate: true });
+    adminNoticeRecent.set(dedupeKey, Date.now());
+    if (adminNoticeRecent.size > 5000) {
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      for (const [key, at] of adminNoticeRecent) if (at < cutoff) adminNoticeRecent.delete(key);
+    }
+
+    const labels = {
+      user_signup: "New Nihal AI signup",
+      user_login: "Nihal AI user login",
+      app_first_open: "Nihal AI app first opened"
+    };
+    const subject = labels[event];
+    const safeEmail = String(user.email).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+    const sentAt = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + resendKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: "Nihal AI <onboarding@resend.dev>",
+        to: ["officialnihal003@gmail.com"],
+        subject,
+        html: "<div style='font-family:Arial,sans-serif;line-height:1.6'><h2>" + subject + "</h2><p><b>User:</b> " + safeEmail + "</p><p><b>Event:</b> " + event + "</p><p><b>Time (IST):</b> " + sentAt + "</p></div>"
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      adminNoticeRecent.delete(dedupeKey);
+      console.warn("[Resend] Admin notification failed:", response.status, String(result.message || result.name || "request failed").slice(0, 180));
+      return res.status(502).json({ error: "Email provider rejected the notification." });
+    }
+    console.info("[Resend] Admin notification accepted:", event);
+    res.json({ ok: true });
+  } catch (error) {
+    console.warn("[Resend] Admin notification error:", String(error.message || error).slice(0, 180));
+    res.status(502).json({ error: "Email notification could not be sent." });
+  }
+});
+
 app.use("/api/chat", limitApiRequests({
   windowMs: 60 * 1000, max: 30,
   message: "Bahut zyada requests aa rahi hain. 1 minute baad dobara try karein."
