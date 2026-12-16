@@ -911,6 +911,8 @@ async function send(text){
  if(isSending)return;
  text=(text||input.value).trim();if(!text&&!selectedFile)return;
  isSending=true;
+ let progressNode=null,progressTimer=null;
+ try{
  const imageSubjectIntent=/\b(?:image|images|picture|pictures|photo|photos|pic|pics|logo|logos|thumbnail|thumbnails|poster|wallpaper|banner|artwork|art|illustration|avatar|dp|profile\s*pic|gaming\s*logo|character|mascot|channel\s*(?:art|banner|logo|branding|profile|icon)|tasveer|chitra)\b|तस्वीर|चित्र|फोटो|इमेज|تصویر/i.test(text);
  const imageActionIntent=/(?:\b(?:make|create|generate|draw|design|render|produce|build|need|want|give\s+me|show\s+me)\b|\b(?:bana|banaa|banao|banado|banaao|bna|bnaa|bnao|bana\s+do|bna\s+do|bana\s+de|bna\s+de|bana\s+dena|bna\s+dena|banake\s+do|bana\s+kar\s+do|taiyar\s+karo|chahiye|kar\s+do|dikhao)\b|बनाओ|बनाना|बना\s*दो|बना\s*दीजिए|तैयार\s*करो|बना\s*कर\s*दो)/i.test(text);
  const imageInfoIntent=/(?:\b(?:what\s+is|what\s+does|describe|explain|analy[sz]e|identify|recognize|review|rate|translate|caption|summari[sz]e|how\s+to|why|which|meaning\s+of)\b|kya\s+hai|kaisa\s+hai|samjhao|batao|pehchano|describe\s+karo)/i.test(text);
@@ -927,10 +929,8 @@ async function send(text){
  const operationStages={image:["Preparing your prompt","Generating image with AI","Refining image details","Finishing your image"],youtube:["Connecting to YouTube","Reading captions and video details","Analyzing transcript with AI","Preparing video insights"],research:["Searching the web","Collecting relevant sources","Checking and comparing information","Writing research summary"],file:["Opening your file","Reading and extracting content","Understanding file information","Preparing your answer"],chat:["Understanding your message","Thinking through the answer","Preparing a clear response"]};
  const operationTitles={image:"Creating your image",youtube:"Analyzing YouTube video",research:searchMode?"Searching the web":"Doing deep research",file:"Reading your file",chat:"Thinking"};
  messages.push({role:"user",text:displayText});input.value="";save();render(true);status.textContent=operationStages[operation][0]+"…";document.body.classList.add("ai-thinking");document.getElementById("send").disabled=true;
- let progressNode=null,progressTimer=null;
  progressNode=document.createElement("div");progressNode.className="ai-progress op-"+operation;progressNode.dataset.kind=operation;progressNode.innerHTML='<span class="spin"></span><div class="progress-copy"><div class="progress-title">'+operationTitles[operation]+'<span class="dots"></span></div><div class="progress-sub">'+operationStages[operation][0]+'</div><div class="progress-track"><i></i></div></div>';chat.appendChild(progressNode);chat.scrollTop=chat.scrollHeight;
  let stage=0;progressTimer=setInterval(()=>{stage=Math.min(stage+1,operationStages[operation].length-1);const sub=progressNode?.querySelector(".progress-sub");if(sub)sub.textContent=operationStages[operation][stage];status.textContent=operationStages[operation][stage]+"…";},2200);
- try{
   let promptText=text||"Please analyze the attached file or image and explain its contents.";
   let attachments=[];
   if(file){
