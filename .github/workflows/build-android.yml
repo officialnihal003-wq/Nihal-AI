@@ -74,12 +74,12 @@ jobs:
       - name: Apply official Nihal AI launcher icon
         run: |
           mkdir -p /tmp/nihal-icon
-          cp public/nihal-ai-robot.svg /tmp/nihal-icon/logo.svg
+          cp public/nihal-ai-logo.png /tmp/nihal-icon/logo.png
           node <<'NODE'
           const sharp = require('sharp');
           const fs = require('fs');
           const path = require('path');
-          const source = '/tmp/nihal-icon/logo.svg';
+          const source = '/tmp/nihal-icon/logo.png';
           const root = 'android/app/src/main/res';
           const sizes = { mdpi:48, hdpi:72, xhdpi:96, xxhdpi:144, xxxhdpi:192 };
           (async () => {
