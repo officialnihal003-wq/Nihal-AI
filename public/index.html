@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!-- Monetag SDK temporarily paused while diagnosing Telegram send/reload issue -->
+<!-- Monetag In-App Interstitial SDK: loaded asynchronously so it cannot block Telegram Mini App startup -->
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#131314"><style id="boot-critical">html,body{margin:0;min-height:100%;background:#131314!important;color:#e3e3e3;color-scheme:dark}body{overflow:hidden}#launchSplash{position:fixed;inset:0;z-index:13000;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,#2d4e7b 0,#17243c 36%,#080d18 78%);color:#f5f8ff}</style><title>Nihal AI Premium</title>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -1288,4 +1288,38 @@ document.addEventListener("click",async function(event){
 },true);
 
 render();renderChatLibrary();renderImageLibrary();
+</script>
+<script>
+(function(){
+  var sdk=document.createElement("script");
+  sdk.src="https://libtl.com/sdk.js";
+  sdk.async=true;
+  sdk.dataset.zone="12503979";
+  sdk.dataset.sdk="show_12503979";
+  sdk.onload=function(){
+    window.setTimeout(function(){
+      if(typeof window.show_12503979==="function"){
+        try{
+          window.show_12503979({
+            type:"inApp",
+            inAppSettings:{
+              frequency:2,
+              capping:0.1,
+              interval:30,
+              timeout:5,
+              everyPage:false
+            }
+          });
+          console.info("[Monetag] In-App Interstitial initialized");
+        }catch(error){
+          console.warn("[Monetag] Initialization failed:",String(error&&error.message||error).slice(0,160));
+        }
+      }else{
+        console.warn("[Monetag] SDK loaded but ad function is unavailable");
+      }
+    },1000);
+  };
+  sdk.onerror=function(){console.warn("[Monetag] SDK failed to load");};
+  document.head.appendChild(sdk);
+})();
 </script></body></html>
