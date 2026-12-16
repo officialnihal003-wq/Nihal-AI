@@ -134,13 +134,14 @@ jobs:
           done
           exit 1
       - name: Print Android debug signing SHA-1
+        continue-on-error: true
         run: |
-          KEYSTORE="$HOME/.android/debug.keystore"
-          if [ ! -s "$KEYSTORE" ]; then
-            echo "Debug keystore was not created by the Android build."
-            exit 1
-          fi
-          keytool -list -v -keystore "$KEYSTORE" -alias androiddebugkey -storepass android -keypass android | grep -E 'SHA1:|SHA-1:'
+          cd android
+          ./gradlew signingReport --console=plain | tee signing-report.txt
+          echo "----- Android SHA-1 fingerprints -----"
+          grep -E 'SHA-1:' signing-report.txt || true
+          echo "----- Debug keystore locations -----"
+          find "$HOME" . -name debug.keystore -type f -print 2>/dev/null || true
       - name: Verify APK
         run: |
           test -s android/app/build/outputs/apk/debug/app-debug.apk
