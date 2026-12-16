@@ -244,7 +244,7 @@ const REPLICATE_API_TOKEN = () => process.env.REPLICATE_API_TOKEN;
 
 const CLOUDFLARE_CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const GROQ_API_KEY = () => process.env.GROQ_API_KEY;
-const GROQ_CHAT_MODEL = "openai/gpt-oss-120b";
+const GROQ_CHAT_MODEL = "openai/gpt-oss-20b";
 
 const OPENROUTER_API_KEY = () => process.env.OPENROUTER_API_KEY;
 let openRouterModelsCache = { at: 0, models: [] };
@@ -322,7 +322,7 @@ async function groqChat(messages, maxTokens = 1100) {
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { "Authorization": "Bearer " + GROQ_API_KEY(), "Content-Type": "application/json" },
-    body: JSON.stringify({ model: GROQ_CHAT_MODEL, messages: compactMessages, temperature: 0.65, max_completion_tokens: Math.min(900, Math.max(500, maxTokens)) }),
+    body: JSON.stringify({ model: GROQ_CHAT_MODEL, messages: compactMessages, temperature: 0.65, reasoning_effort: "low", max_completion_tokens: Math.min(900, Math.max(300, maxTokens)) }),
     signal: AbortSignal.timeout(10000)
   });
   const data = await response.json();
@@ -680,6 +680,27 @@ app.post("/api/chat", async (req, res) => {
       const selectedReply = await openRouterChat(model, contents, rules.join(" "));
       return res.json({ reply: selectedReply, sources: [], searchQueries: [], provider: "openrouter", model });
     }
+    // Fast conversational route: use Groq GPT-OSS 20B before the slower Gemini route.
+    // Search, image understanding, and connector requests retain their existing routes.
+    const connectorIntent = /\\b(github|git hub|gmail|email inbox|google drive|calendar|supabase|render|repository|repo|pull request|issue tracker)\\b/i.test(String(prompt || ""));
+    if (!search && !attachments.length && !connectorIntent && GROQ_API_KEY()) {
+      const fastMessages = [
+        { role: "system", content: rules.join(" ").slice(0, 2600) },
+        ...contents.slice(-4).map(item => ({
+          role: item.role === "model" ? "assistant" : "user",
+          content: item.parts.map(part => part.text || "").join("\\n").slice(-1400)
+        }))
+      ];
+      console.info("[CHAT] trying fast Groq GPT-OSS 20B route");
+      try {
+        const fastReply = await groqChat(fastMessages, 700);
+        console.info("[CHAT] fast Groq route succeeded");
+        return res.json({ reply: fastReply, sources: [], searchQueries: [], provider: "groq-fast" });
+      } catch (fastError) {
+        console.warn("[CHAT] fast Groq route failed; continuing with backup routing:", JSON.stringify({ status: fastError.status || null, message: String(fastError.message || "unknown").slice(0, 240) }));
+      }
+    }
+
     if (API_KEY() && Date.now() >= geminiChatCooldownUntil) {
       console.info("[CHAT] trying Gemini");
       try {
