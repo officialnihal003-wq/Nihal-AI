@@ -92,8 +92,8 @@ async function startNihalAdMob() {
     });
     await feed.addListener(NativeAdPluginEvents.Loaded, event => report('production_native_ad_loaded', JSON.stringify({ slotKey: event.slotKey })));
     await feed.addListener(NativeAdPluginEvents.FailedToLoad, event => report('production_native_ad_failed_to_load', JSON.stringify({ slotKey: event.slotKey, message: event.message })));
-    await feed.addListener(NativeAdPluginEvents.AdImpression, event => report('production_native_ad_impression', JSON.stringify({ slotKey: event.slotKey })));
-    await feed.addListener(NativeAdPluginEvents.AdPaid, event => report('production_native_ad_paid', JSON.stringify({ slotKey: event.slotKey, valueMicros: event.valueMicros, currencyCode: event.currencyCode })));
+    await feed.addListener(NativeAdPluginEvents.AdImpression, event => { window.NihalAnalytics?.track?.('ad_impression', { placement: 'native', slotKey: event.slotKey }); report('production_native_ad_impression', JSON.stringify({ slotKey: event.slotKey })); });
+    await feed.addListener(NativeAdPluginEvents.AdPaid, event => { window.NihalAnalytics?.track?.('ad_paid', { placement: 'native', valueMicros: Number(event.valueMicros || 0), currencyCode: String(event.currencyCode || 'USD') }); report('production_native_ad_paid', JSON.stringify({ slotKey: event.slotKey, valueMicros: event.valueMicros, currencyCode: event.currencyCode })); });
 
     window.dispatchEvent(new Event('nihal-native-ads-ready'));
     await report('production_native_feed_created', 'Production native ad unit configured.');
