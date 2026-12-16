@@ -253,7 +253,7 @@ async function getOpenRouterFreeModels(force = false) {
   if (!force && Date.now() - openRouterModelsCache.at < 5 * 60 * 1000 && openRouterModelsCache.models.length) return openRouterModelsCache.models;
   const response = await fetch("https://openrouter.ai/api/v1/models", {
     headers: { "Authorization": "Bearer " + OPENROUTER_API_KEY(), "HTTP-Referer": "https://nihal-ai-node.onrender.com", "X-Title": "Nihal AI" },
-    signal: AbortSignal.timeout(25000)
+    signal: AbortSignal.timeout(10000)
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || "OpenRouter model catalogue unavailable.");
@@ -288,8 +288,8 @@ async function openRouterChat(model, contents, systemText) {
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { "Authorization": "Bearer " + OPENROUTER_API_KEY(), "Content-Type": "application/json", "HTTP-Referer": "https://nihal-ai-node.onrender.com", "X-Title": "Nihal AI" },
-    body: JSON.stringify({ model, messages, temperature: 0.65, max_tokens: 6144 }),
-    signal: AbortSignal.timeout(90000)
+    body: JSON.stringify({ model, messages, temperature: 0.65, max_tokens: 1400 }),
+    signal: AbortSignal.timeout(25000)
   });
   const data = await response.json();
   if (!response.ok) {
@@ -322,8 +322,8 @@ async function groqChat(messages, maxTokens = 1100) {
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { "Authorization": "Bearer " + GROQ_API_KEY(), "Content-Type": "application/json" },
-    body: JSON.stringify({ model: GROQ_CHAT_MODEL, messages: compactMessages, temperature: 0.65, max_completion_tokens: Math.min(1800, Math.max(700, maxTokens)) }),
-    signal: AbortSignal.timeout(50000)
+    body: JSON.stringify({ model: GROQ_CHAT_MODEL, messages: compactMessages, temperature: 0.65, max_completion_tokens: Math.min(900, Math.max(500, maxTokens)) }),
+    signal: AbortSignal.timeout(20000)
   });
   const data = await response.json();
   if (!response.ok) {
@@ -681,7 +681,7 @@ app.post("/api/chat", async (req, res) => {
     if (API_KEY() && Date.now() >= geminiChatCooldownUntil) {
       console.info("[CHAT] trying Gemini");
       try {
-        data = await geminiRequest("gemini-3.8-flash", body, 45000);
+        data = await geminiRequest("gemini-3.8-flash", body, 12000);
       } catch (geminiError) {
         const cooldown = geminiCooldownMs(geminiError);
         if (cooldown) {
@@ -737,7 +737,7 @@ app.post("/api/chat", async (req, res) => {
           const freeModels = await getOpenRouterFreeModels();
           const textModels = freeModels.filter(item => !item.vision);
           const preferred = textModels.filter(item => /qwen|deepseek|llama|gemma|mistral/i.test(item.id + " " + item.name));
-          const candidates = [...preferred, ...textModels.filter(item => !preferred.includes(item))].slice(0, 4);
+          const candidates = [...preferred, ...textModels.filter(item => !preferred.includes(item))].slice(0, 2);
           for (const candidate of candidates) {
             try {
               fallbackReply = await openRouterChat(candidate.id, contents, rules.join(" "));
