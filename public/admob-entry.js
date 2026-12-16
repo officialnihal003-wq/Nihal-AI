@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { AdMob, BannerAdPluginEvents, BannerAdPosition, BannerAdSize, NativeAdFeed, NativeAdPluginEvents, NativeAdTemplate } from '@capacitor-community/admob';
 
-// Temporary Google-provided test units. Restore production units after diagnostics.
+// Live AdMob production ad units.
 const BANNER_AD_UNIT_ID = 'ca-app-pub-4744014068555059/1833201548';
 const NATIVE_AD_UNIT_ID = 'ca-app-pub-4744014068555059/5391484825';
 const FEED_ID = 'nihal-chat-feed';
@@ -54,7 +54,7 @@ async function startNihalAdMob() {
 
     try {
       await AdMob.addListener(BannerAdPluginEvents.Loaded, () => report('production_banner_ad_loaded', 'Production banner loaded.'));
-      await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, event => report('production_banner_ad_failed_to_load', JSON.stringify({ message: event?.message || event })));
+      await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, event => report('production_banner_ad_failed_to_load', JSON.stringify({ code: event?.code ?? null, message: event?.message || String(event), details: event })));
       await AdMob.addListener(BannerAdPluginEvents.SizeChanged, size => {
         const app = document.querySelector('.app');
         if (app) app.style.paddingBottom = size?.height > 0 ? (size.height + 12) + 'px' : '';
@@ -69,7 +69,7 @@ async function startNihalAdMob() {
       });
       await report('production_banner_ad_request_started', 'Production banner request submitted.');
     } catch (bannerError) {
-      await report('production_banner_ad_startup_error', bannerError?.message || String(bannerError));
+      await report('production_banner_ad_startup_error', JSON.stringify({ message: bannerError?.message || String(bannerError), code: bannerError?.code ?? null, details: bannerError }));
     }
 
     const feed = await NativeAdFeed.create({
@@ -91,7 +91,7 @@ async function startNihalAdMob() {
       }
     });
     await feed.addListener(NativeAdPluginEvents.Loaded, event => report('production_native_ad_loaded', JSON.stringify({ slotKey: event.slotKey })));
-    await feed.addListener(NativeAdPluginEvents.FailedToLoad, event => report('production_native_ad_failed_to_load', JSON.stringify({ slotKey: event.slotKey, message: event.message })));
+    await feed.addListener(NativeAdPluginEvents.FailedToLoad, event => report('production_native_ad_failed_to_load', JSON.stringify({ slotKey: event?.slotKey, code: event?.code ?? null, message: event?.message || String(event), details: event })));
     await feed.addListener(NativeAdPluginEvents.AdImpression, event => { window.NihalAnalytics?.track?.('ad_impression', { placement: 'native', slotKey: event.slotKey }); report('production_native_ad_impression', JSON.stringify({ slotKey: event.slotKey })); });
     await feed.addListener(NativeAdPluginEvents.AdPaid, event => { window.NihalAnalytics?.track?.('ad_paid', { placement: 'native', valueMicros: Number(event.valueMicros || 0), currencyCode: String(event.currencyCode || 'USD') }); report('production_native_ad_paid', JSON.stringify({ slotKey: event.slotKey, valueMicros: event.valueMicros, currencyCode: event.currencyCode })); });
 
@@ -99,7 +99,7 @@ async function startNihalAdMob() {
     await report('production_native_feed_created', 'Production native ad unit configured.');
   } catch (error) {
     started = false;
-    await report('production_native_feed_startup_error', error?.message || String(error));
+    await report('production_native_feed_startup_error', JSON.stringify({ message: error?.message || String(error), code: error?.code ?? null, details: error }));
     if (attempts < 3) setTimeout(startNihalAdMob, 5000);
   }
 }
