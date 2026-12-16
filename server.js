@@ -47,6 +47,20 @@ app.use(express.static(path.join(__dirname, "public")));
 // Monetag Telegram Mini App server-to-server postback.
 // Monetag calls this endpoint only after it confirms an ad event.
 app.get("/api/monetag-postback", async (req, res) => {
+  // Diagnostic logging: deliberately exclude the secret and Telegram user ID.
+  const diagnostic = {
+    queryKeys: Object.keys(req.query || {}).filter(key => key !== "secret").sort(),
+    zoneId: String(req.query.zone_id || "").slice(0, 24),
+    subZoneId: String(req.query.sub_zone_id || "").slice(0, 24),
+    eventType: String(req.query.event_type || "").slice(0, 24),
+    rewardType: String(req.query.reward_event_type || "").slice(0, 24),
+    estimatedPrice: String(req.query.estimated_price || "").slice(0, 32),
+    ymidPresent: Boolean(req.query.ymid),
+    ymidLength: String(req.query.ymid || "").length,
+    requestVar: String(req.query.request_var || "").slice(0, 80),
+    secretPresent: Boolean(req.query.secret)
+  };
+  console.info("[Monetag postback] Request received", JSON.stringify(diagnostic));
   try {
     const crypto = require("crypto");
     const expected = String(process.env.MONETAG_POSTBACK_SECRET || "");
