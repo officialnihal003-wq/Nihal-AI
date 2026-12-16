@@ -44,6 +44,116 @@ function limitApiRequests({ windowMs, max, message }) {
 app.use(express.json({ limit: "18mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
+// Monetag Telegram Mini App server-to-server postback.
+// Monetag calls this endpoint only after it confirms an ad event.
+app.get("/api/monetag-postback", async (req, res) => {
+  try {
+    const crypto = require("crypto");
+    const expected = String(process.env.MONETAG_POSTBACK_SECRET || "");
+    const supplied = String(req.query.secret || "");
+    if (!expected || !supplied) return res.status(401).send("Unauthorized");
+    const a = Buffer.from(expected);
+    const b = Buffer.from(supplied);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.status(401).send("Unauthorized");
+    }
+
+    const eventType = String(req.query.event_type || "");
+    const rewardType = String(req.query.reward_event_type || "");
+    const zoneId = String(req.query.zone_id || "");
+    const subZoneId = String(req.query.sub_zone_id || "");
+    const ymid = String(req.query.ymid || "").slice(0, 160);
+    const telegramId = String(req.query.telegram_id || "").slice(0, 32);
+    const requestVar = String(req.query.request_var || "").slice(0, 120);
+    const priceText = String(req.query.estimated_price || "0");
+    const estimatedPrice = Number(priceText);
+
+    if (!["impression", "click"].includes(eventType) ||
+        !["valued", "non_valued"].includes(rewardType) ||
+        !/^\d+$/.test(zoneId) || zoneId !== "12503981" ||
+        (subZoneId && !/^\d+$/.test(subZoneId)) ||
+        !ymid || !/^[A-Za-z0-9._-]+$/.test(ymid) ||
+        (telegramId && !/^\d+$/.test(telegramId)) ||
+        !Number.isFinite(estimatedPrice) || estimatedPrice < 0 || estimatedPrice > 1000) {
+      return res.status(400).send("Invalid postback");
+    }
+    if (rewardType === "non_valued" && estimatedPrice !== 0) {
+      return res.status(400).send("Invalid unpaid event price");
+    }
+
+    const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !serviceKey) {
+      console.error("[Monetag postback] Supabase storage is not configured.");
+      return res.status(503).send("Storage unavailable");
+    }
+
+    // Impression and click for the same ad show are separate event records.
+    // Monetag may retry deliveries, so check the stable key before inserting.
+    const postbackKey = crypto.createHash("sha256")
+      .update([ymid, eventType, subZoneId || zoneId].join("|"))
+      .digest("hex");
+    const lookup = new URLSearchParams({
+      select: "event_type",
+      "metadata->>postback_key": "eq." + postbackKey,
+      limit: "1"
+    });
+    const existingResponse = await fetch(supabaseUrl + "/rest/v1/analytics_events?" + lookup.toString(), {
+      headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!existingResponse.ok) throw new Error("Postback duplicate check failed (HTTP " + existingResponse.status + ").");
+    const existing = await existingResponse.json();
+    if (Array.isArray(existing) && existing.length) return res.status(200).send("OK");
+
+    const valued = rewardType === "valued";
+    const row = {
+      event_type: valued ? "ad_paid" : (eventType === "impression" ? "ad_impression" : "ad_click"),
+      visitor_id: telegramId || ("monetag:" + ymid),
+      platform: "telegram",
+      created_at: new Date().toISOString(),
+      metadata: {
+        provider: "monetag",
+        postback_key: postbackKey,
+        ymid,
+        telegram_id: telegramId || null,
+        zone_id: zoneId,
+        sub_zone_id: subZoneId || null,
+        event_type: eventType,
+        reward_event_type: rewardType,
+        estimated_price: estimatedPrice,
+        valueMicros: Math.round(estimatedPrice * 1000000),
+        currencyCode: "USD",
+        request_var: requestVar || null
+      }
+    };
+    const insertResponse = await fetch(supabaseUrl + "/rest/v1/analytics_events", {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: "Bearer " + serviceKey,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal"
+      },
+      body: JSON.stringify(row),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!insertResponse.ok) {
+      const detail = await insertResponse.text().catch(() => "");
+      throw new Error("Postback storage failed (HTTP " + insertResponse.status + "): " + detail.slice(0, 180));
+    }
+
+    console.info("[Monetag postback] Stored", JSON.stringify({
+      eventType, rewardType, zoneId, subZoneId, valued, estimatedPrice
+    }));
+    return res.status(200).send("OK");
+  } catch (error) {
+    console.error("[Monetag postback] Failed:", String(error.message || error).slice(0, 220));
+    return res.status(503).send("Temporary processing error");
+  }
+});
+
+
 // Minimal AdMob diagnostics: event names and short SDK errors only; no user data.
 app.post("/api/admob-diagnostic", (req, res) => {
   const event = String(req.body?.event || "unknown").slice(0, 80);
