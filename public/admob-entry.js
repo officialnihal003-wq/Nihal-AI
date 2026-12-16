@@ -82,9 +82,12 @@ async function startNihalAdMob() {
         backgroundColor: '#131314',
         cornerRadius: 0,
         headlineColor: '#f5f8ff',
-        bodyColor: '#b8c7da',
+        headlineFontSize: 18,
+        bodyColor: '#d1d5db',
+        bodyFontSize: 14,
         callToActionBackgroundColor: '#8ab4f8',
-        callToActionTextColor: '#101827'
+        callToActionTextColor: '#101827',
+        callToActionFontSize: 14
       }
     });
     await feed.addListener(NativeAdPluginEvents.Loaded, event => report('test_native_ad_loaded', JSON.stringify({ slotKey: event.slotKey })));
