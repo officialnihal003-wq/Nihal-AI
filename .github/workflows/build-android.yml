@@ -122,7 +122,17 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt of 3"
+            if ./gradlew assembleDebug --max-workers=2; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed; waiting before retry to ride out Maven Central rate limits."
+              sleep $((attempt * 25))
+            fi
+          done
+          exit 1
       - name: Verify APK
         run: |
           test -s android/app/build/outputs/apk/debug/app-debug.apk
