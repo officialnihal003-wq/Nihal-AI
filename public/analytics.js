@@ -15,6 +15,17 @@
       ready=true;
       await flush();
       track("page_view");
+      // Record authenticated sign-ins and distinguish newly created accounts.
+      client.auth.onAuthStateChange((event, session) => {
+        if (event !== "SIGNED_IN" || !session?.user?.id) return;
+        const user = session.user;
+        const eventKey = "nihal-ai-auth-event:" + user.id + ":" + session.access_token.slice(-12);
+        if (sessionStorage.getItem(eventKey)) return;
+        sessionStorage.setItem(eventKey, "1");
+        const createdAt = Date.parse(user.created_at || "");
+        const isNew = Number.isFinite(createdAt) && Date.now() - createdAt < 3 * 60 * 1000;
+        track(isNew ? "user_signup" : "user_login", { provider: user.app_metadata?.provider || "email" });
+      });
       if(!localStorage.getItem(firstOpenKey)){localStorage.setItem(firstOpenKey,"1");track("app_first_open");}
       const original=window.fetch.bind(window);
       window.fetch=function(input,init){
