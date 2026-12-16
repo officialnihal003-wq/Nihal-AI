@@ -9,6 +9,10 @@ let attempts = 0;
 async function report(event, detail = '') {
   const safeDetail = String(detail || '').slice(0, 450);
   console.info('[Nihal AI AdMob]', event, safeDetail);
+  if (/failed|error|blocked/i.test(event)) {
+    const statusEl = document.getElementById('status');
+    if (statusEl) statusEl.textContent = 'AdMob: ' + event + (safeDetail ? ' · ' + safeDetail : '');
+  }
   try {
     await fetch('/api/admob-diagnostic', {
       method: 'POST',
