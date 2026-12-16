@@ -6,6 +6,8 @@
   const visitor=id(key), session=id(sessionKey);
   let client=null, ready=false;
   const pending=[];
+  let authAccessToken=null, firstOpenPending=false;
+  function notifyAdmin(event,token){if(!token)return;fetch("/api/admin-notify",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({event})}).catch(()=>{});}
   const platform=/Android/i.test(navigator.userAgent)?"android":/iPhone|iPad/i.test(navigator.userAgent)?"ios":"web";
   async function init(){
     try{
@@ -17,6 +19,8 @@
       track("page_view");
       // Record authenticated sign-ins and distinguish newly created accounts.
       client.auth.onAuthStateChange((event, session) => {
+        authAccessToken=session?.access_token||null;
+        if(firstOpenPending&&authAccessToken){firstOpenPending=false;notifyAdmin("app_first_open",authAccessToken);}
         if (event !== "SIGNED_IN" || !session?.user?.id) return;
         const user = session.user;
         const eventKey = "nihal-ai-auth-event:" + user.id + ":" + session.access_token.slice(-12);
@@ -24,9 +28,12 @@
         sessionStorage.setItem(eventKey, "1");
         const createdAt = Date.parse(user.created_at || "");
         const isNew = Number.isFinite(createdAt) && Date.now() - createdAt < 3 * 60 * 1000;
-        track(isNew ? "user_signup" : "user_login", { provider: user.app_metadata?.provider || "email" });
+        const authEvent=isNew ? "user_signup" : "user_login";
+        track(authEvent, { provider: user.app_metadata?.provider || "email" });
+        notifyAdmin(authEvent,session.access_token);
       });
-      if(!localStorage.getItem(firstOpenKey)){localStorage.setItem(firstOpenKey,"1");track("app_first_open");}
+      client.auth.getSession().then(({data})=>{authAccessToken=data?.session?.access_token||authAccessToken;if(firstOpenPending&&authAccessToken){firstOpenPending=false;notifyAdmin("app_first_open",authAccessToken);}}).catch(()=>{});
+      if(!localStorage.getItem(firstOpenKey)){localStorage.setItem(firstOpenKey,"1");track("app_first_open");firstOpenPending=true;}
       const original=window.fetch.bind(window);
       window.fetch=function(input,init){
         const url=typeof input==="string"?input:(input&&input.url)||"";
