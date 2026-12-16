@@ -578,7 +578,7 @@ button:active,.modeBtn:active,.suggestions button:active{transform:scale(.96);fi
 </div>
 <script>
 const chat=document.getElementById("chat"),welcome=document.getElementById("welcome"),input=document.getElementById("prompt"),status=document.getElementById("status");
-let messages=[];let selectedFile=null;let selectedMode="auto";let selectedModel=localStorage.getItem("nihal-ai-model")||"";let imageMode=false;let searchMode=false;let studyMode=false;let speakReplies=false;let recognition=null;let isSending=false;
+let messages=[];let selectedFile=null;let selectedMode="auto";let selectedModel=localStorage.getItem("nihal-ai-model")||"";let modelCatalogReady=false;let imageMode=false;let searchMode=false;let studyMode=false;let speakReplies=false;let recognition=null;let isSending=false;
 let chatSessions=[],activeChatId="",activeProject="",showArchivedChats=false;
 let memoryNotes=localStorage.getItem("nihal-ai-memory")||"";let customInstructions=localStorage.getItem("nihal-ai-custom")||"";
 const makeId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -963,7 +963,7 @@ async function send(text){
     data=vd;
    }
   }else{
-   const r=await fetch(apiBase+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:messages.slice(0,-1),prompt:promptText,attachments,search:(searchMode||researchIntent),studyMode,mode:selectedMode,model:selectedModel,memoryNotes,customInstructions})});
+   const r=await fetch(apiBase+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:messages.slice(0,-1),prompt:promptText,attachments,search:(searchMode||researchIntent),studyMode,mode:selectedMode,model:(modelCatalogReady?selectedModel:""),memoryNotes,customInstructions})});
    data=await r.json();if(!r.ok)throw new Error(data.error||"Request failed");
   }
   messages.push({role:"assistant",adKey:"reply-"+makeId(),text:data.reply||"Done.",image:data.image||null,imageUrl:data.imageUrl||null,mimeType:data.mimeType||null,dimensions:data.dimensions||null,sourceDimensions:data.sourceDimensions||null,sources:data.sources||[],notice:data.notice||data.note||"",imageNotSaved:false});save();render(true);status.textContent=generateImage?"Image ready · Nihal AI":(videoRequest?(data.notice?"New video script ready":"Video analysis complete"):(data.provider==="cloudflare-fallback"?"Ready · Backup AI":data.provider==="gemini"?"Ready · Gemini AI":(searchMode?"Research complete · Sources attached":"Ready · Nihal AI")));
@@ -988,8 +988,8 @@ async function loadFreeModels(){
   picker.value=selectedModel;
   if(selectedModel&&!Array.from(picker.options).some(option=>option.value===selectedModel)){selectedModel="";localStorage.removeItem("nihal-ai-model");}
   count.textContent=(data.count||0)+" free models available · OpenRouter";
-  picker.dataset.loaded="true";
- }catch(error){count.textContent="Free model list unavailable · "+error.message;picker.innerHTML='<option value="">✨ Auto · Best available</option>';}
+  picker.dataset.loaded="true";modelCatalogReady=true;
+ }catch(error){modelCatalogReady=false;selectedModel="";try{localStorage.removeItem("nihal-ai-model");}catch(_){}count.textContent="Auto mode active · free model list unavailable";picker.innerHTML='<option value="">✨ Auto · Best available</option>';}
 }
 const aiModelSelect=document.getElementById("aiModelSelect");
 if(aiModelSelect){aiModelSelect.onchange=()=>{selectedModel=aiModelSelect.value;localStorage.setItem("nihal-ai-model",selectedModel);status.textContent=selectedModel?"Selected model: "+aiModelSelect.options[aiModelSelect.selectedIndex].text:"Automatic model routing enabled";};loadFreeModels();}
