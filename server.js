@@ -289,7 +289,7 @@ async function openRouterChat(model, contents, systemText) {
     method: "POST",
     headers: { "Authorization": "Bearer " + OPENROUTER_API_KEY(), "Content-Type": "application/json", "HTTP-Referer": "https://nihal-ai-node.onrender.com", "X-Title": "Nihal AI" },
     body: JSON.stringify({ model, messages, temperature: 0.65, max_tokens: 1400 }),
-    signal: AbortSignal.timeout(25000)
+    signal: AbortSignal.timeout(12000)
   });
   const data = await response.json();
   if (!response.ok) {
@@ -323,7 +323,7 @@ async function groqChat(messages, maxTokens = 1100) {
     method: "POST",
     headers: { "Authorization": "Bearer " + GROQ_API_KEY(), "Content-Type": "application/json" },
     body: JSON.stringify({ model: GROQ_CHAT_MODEL, messages: compactMessages, temperature: 0.65, max_completion_tokens: Math.min(900, Math.max(500, maxTokens)) }),
-    signal: AbortSignal.timeout(20000)
+    signal: AbortSignal.timeout(10000)
   });
   const data = await response.json();
   if (!response.ok) {
@@ -380,6 +380,8 @@ function geminiCooldownMs(error) {
   const message = String(error?.message || "").toLowerCase();
   if (/quota exceeded|limit:\s*0|per day|daily limit|free_tier_requests|resource_exhausted/.test(message)) return 6 * 60 * 60 * 1000;
   if (error?.status === 429 || /rate.?limit/.test(message)) return 90 * 1000;
+  // Avoid repeatedly waiting on a Gemini endpoint that is timing out or overloaded.
+  if (error?.status === 503 || /timeout|aborted|high demand/.test(message)) return 5 * 60 * 1000;
   return 0;
 }
 function cloudflareCooldownMs(error) {
@@ -681,7 +683,7 @@ app.post("/api/chat", async (req, res) => {
     if (API_KEY() && Date.now() >= geminiChatCooldownUntil) {
       console.info("[CHAT] trying Gemini");
       try {
-        data = await geminiRequest("gemini-3.8-flash", body, 12000);
+        data = await geminiRequest("gemini-3.8-flash", body, 5000);
       } catch (geminiError) {
         const cooldown = geminiCooldownMs(geminiError);
         if (cooldown) {
@@ -737,7 +739,7 @@ app.post("/api/chat", async (req, res) => {
           const freeModels = await getOpenRouterFreeModels();
           const textModels = freeModels.filter(item => !item.vision);
           const preferred = textModels.filter(item => /qwen|deepseek|llama|gemma|mistral/i.test(item.id + " " + item.name));
-          const candidates = [...preferred, ...textModels.filter(item => !preferred.includes(item))].slice(0, 2);
+          const candidates = [...preferred, ...textModels.filter(item => !preferred.includes(item))].slice(0, 1);
           for (const candidate of candidates) {
             try {
               fallbackReply = await openRouterChat(candidate.id, contents, rules.join(" "));
