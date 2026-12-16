@@ -583,6 +583,7 @@ app.post("/api/tts", async (req, res) => {
 app.post("/api/chat", async (req, res) => {
   try {
     const { messages = [], prompt = "", attachments = [], search = false, studyMode = false, mode = "auto", model = "", memoryNotes = "", customInstructions = "" } = req.body || {};
+    console.info("[CHAT] request received", JSON.stringify({ messageCount: messages.length, promptLength: String(prompt).length, attachmentCount: attachments.length, mode, selectedModel: Boolean(model) }));
     const contents = messages.slice(-32).map(m => ({
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: String(m.text || "").slice(0, 6000) }]
@@ -670,6 +671,7 @@ app.post("/api/chat", async (req, res) => {
 
     let data;
     if (model) {
+      console.info("[CHAT] selected-model route", model);
       if (!OPENROUTER_API_KEY()) return res.status(503).json({ error: "OpenRouter key configure nahi hai." });
       const availableModels = await getOpenRouterFreeModels();
       if (!availableModels.some(item => item.id === model)) return res.status(400).json({ error: "Ye model free catalogue mein available nahi hai. Model list refresh karein." });
@@ -677,6 +679,7 @@ app.post("/api/chat", async (req, res) => {
       return res.json({ reply: selectedReply, sources: [], searchQueries: [], provider: "openrouter", model });
     }
     if (API_KEY() && Date.now() >= geminiChatCooldownUntil) {
+      console.info("[CHAT] trying Gemini");
       try {
         data = await geminiRequest("gemini-3.8-flash", body, 45000);
       } catch (geminiError) {
@@ -717,6 +720,7 @@ app.post("/api/chat", async (req, res) => {
         }))
       ];
       if (GROQ_API_KEY()) {
+        console.info("[CHAT] trying Groq fallback");
         try {
           fallbackReply = await groqChat(fallbackMessages);
           provider = "groq-fallback";
@@ -728,6 +732,7 @@ app.post("/api/chat", async (req, res) => {
       // Groq TPM limits can both be exhausted. Try currently advertised
       // OpenRouter free text models before the Cloudflare backup.
       if (!fallbackReply && OPENROUTER_API_KEY()) {
+        console.info("[CHAT] trying OpenRouter free-model fallback");
         try {
           const freeModels = await getOpenRouterFreeModels();
           const textModels = freeModels.filter(item => !item.vision);
@@ -752,6 +757,7 @@ app.post("/api/chat", async (req, res) => {
         }
       }
       if (!fallbackReply && CLOUDFLARE_ACCOUNT_ID() && CLOUDFLARE_API_TOKEN()) {
+        console.info("[CHAT] trying Cloudflare fallback");
         try {
           fallbackReply = await cloudflareChat(fallbackMessages);
           provider = "cloudflare-fallback";
@@ -788,8 +794,10 @@ app.post("/api/chat", async (req, res) => {
     const grounding = candidate?.groundingMetadata;
     const sources = (grounding?.groundingChunks || []).map(x => x.web).filter(x => x?.uri)
       .map(x => ({ title: x.title || x.uri, url: x.uri })).slice(0, 8);
+    console.info("[CHAT] reply sent", "gemini");
     res.json({ reply: answer, sources, searchQueries: grounding?.webSearchQueries || [], provider: "gemini" });
   } catch (error) {
+    console.error("[CHAT] request failed", JSON.stringify({ status: error.status || 500, message: String(error.message || "Server error.").slice(0, 300) }));
     res.status(error.status || 500).json({ error: error.message || "Server error." });
   }
 });
