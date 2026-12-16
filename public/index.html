@@ -1289,37 +1289,4 @@ document.addEventListener("click",async function(event){
 
 render();renderChatLibrary();renderImageLibrary();
 </script>
-<script>
-(function(){
-  var sdk=document.createElement("script");
-  sdk.src="https://libtl.com/sdk.js";
-  sdk.async=true;
-  sdk.dataset.zone="12503979";
-  sdk.dataset.sdk="show_12503979";
-  sdk.onload=function(){
-    window.setTimeout(function(){
-      if(typeof window.show_12503979==="function"){
-        try{
-          window.show_12503979({
-            type:"inApp",
-            inAppSettings:{
-              frequency:2,
-              capping:0.1,
-              interval:30,
-              timeout:5,
-              everyPage:false
-            }
-          });
-          console.info("[Monetag] In-App Interstitial initialized");
-        }catch(error){
-          console.warn("[Monetag] Initialization failed:",String(error&&error.message||error).slice(0,160));
-        }
-      }else{
-        console.warn("[Monetag] SDK loaded but ad function is unavailable");
-      }
-    },1000);
-  };
-  sdk.onerror=function(){console.warn("[Monetag] SDK failed to load");};
-  document.head.appendChild(sdk);
-})();
-</script></body></html>
+<!-- Monetag full-screen interstitial disabled as requested. --></body></html>
