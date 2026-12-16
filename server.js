@@ -132,7 +132,7 @@ app.post("/api/admin-daily-report", async (req, res) => {
     const b = Buffer.from(supplied);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: "Unauthorized." });
 
-    const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\\/$/, "");
+    const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const resendKey = process.env.RESEND_API_KEY;
     if (!supabaseUrl || !serviceKey || !resendKey) return res.status(503).json({ error: "Daily report secrets are not configured." });
