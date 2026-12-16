@@ -112,7 +112,7 @@ app.get("/api/monetag-postback", async (req, res) => {
       limit: "1"
     });
     const existingResponse = await fetch(supabaseUrl + "/rest/v1/analytics_events?" + lookup.toString(), {
-      headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+      headers: { apikey: serviceKey },
       signal: AbortSignal.timeout(10000)
     });
     if (!existingResponse.ok) throw new Error("Postback duplicate check failed (HTTP " + existingResponse.status + ").");
@@ -144,7 +144,6 @@ app.get("/api/monetag-postback", async (req, res) => {
       method: "POST",
       headers: {
         apikey: serviceKey,
-        Authorization: "Bearer " + serviceKey,
         "Content-Type": "application/json",
         Prefer: "return=minimal"
       },
@@ -247,8 +246,7 @@ app.post("/api/admin-notify", limitApiRequests({
 // Daily admin report endpoint. Called only by the scheduled job using a server-side secret.
 app.post("/api/admin-daily-report", async (req, res) => {
   try {
-    const crypto = require("crypto");
-    const expected = String(process.env.DAILY_REPORT_TOKEN || "");
+    const crypto = require("crypto");    const expected = String(process.env.DAILY_REPORT_TOKEN || "");
     const supplied = String(req.headers["x-report-token"] || "");
     if (!expected || !supplied) return res.status(401).json({ error: "Unauthorized." });
     const a = Buffer.from(expected);
@@ -275,7 +273,7 @@ app.post("/api/admin-daily-report", async (req, res) => {
       limit: "10000"
     });
     const dbResponse = await fetch(supabaseUrl + "/rest/v1/analytics_events?" + query.toString(), {
-      headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+      headers: { apikey: serviceKey },
       signal: AbortSignal.timeout(20000)
     });
     const rows = await dbResponse.json().catch(() => []);
@@ -497,8 +495,7 @@ async function groqVisionChat(contents) {
 
 
 // Avoid repeatedly calling providers after their free quota is exhausted.
-let geminiChatCooldownUntil = 0;
-let cloudflareCooldownUntil = 0;
+let geminiChatCooldownUntil = 0;let cloudflareCooldownUntil = 0;
 function geminiCooldownMs(error) {
   const message = String(error?.message || "").toLowerCase();
   if (/quota exceeded|limit:\s*0|per day|daily limit|free_tier_requests|resource_exhausted/.test(message)) return 6 * 60 * 60 * 1000;
@@ -747,8 +744,7 @@ app.post("/api/chat", async (req, res) => {
       "For coding tasks, act like a careful senior engineer: inspect the stated environment, provide complete coherent code rather than disconnected fragments, explain where files belong, include setup/run steps and tests, and consider security, accessibility, and edge cases. Never claim code was run unless it was actually executed.",
       "For complex questions, reason carefully before answering, state important assumptions, compare viable approaches, identify trade-offs, and give a clear conclusion. Do not expose private chain-of-thought; provide concise reasoning summaries instead.",
       "For project plans, turn vague goals into an actionable roadmap with milestones, dependencies, deliverables, and next steps. Make sensible decisions when details are missing.",
-      "When the user asks for a finished artifact, provide the complete copy-ready content and useful structure, not merely advice about how to create it.",
-      "Connected app tools are available when the user has authorized an account. Use them to retrieve real account data when relevant. Never claim an action succeeded unless the tool returned success. Available app tools are read-only; do not claim to publish, send, edit or delete anything through them."
+      "When the user asks for a finished artifact, provide the complete copy-ready content and useful structure, not merely advice about how to create it.",      "Connected app tools are available when the user has authorized an account. Use them to retrieve real account data when relevant. Never claim an action succeeded unless the tool returned success. Available app tools are read-only; do not claim to publish, send, edit or delete anything through them."
     ];
     const modeInstructions = {
       auto: "",
@@ -997,8 +993,7 @@ async function getYouTubeTranscript(videoId) {
 
 
 async function getExternalYouTubeTranscript(videoId) {
-  const endpoint = "https://api.freetranscriptapi.com/v1/transcript?video_url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + videoId);
-  const response = await fetch(endpoint, { headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(20000) });
+  const endpoint = "https://api.freetranscriptapi.com/v1/transcript?video_url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + videoId);  const response = await fetch(endpoint, { headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(20000) });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || "External transcript service unavailable (" + response.status + ").");
   const segments = Array.isArray(data.transcript) ? data.transcript : [];
@@ -1247,8 +1242,7 @@ async function generateHordeImage(prompt, width, height, negativePrompt = "") {
   const job = await submit.json();
   if (!submit.ok || !job.id) throw new Error(job.message || job.detail || "AI Horde free image queue unavailable (HTTP " + submit.status + ").");
   const deadline = Date.now() + 185000;
-  while (Date.now() < deadline) {
-    await new Promise(resolve => setTimeout(resolve, 3000));
+  while (Date.now() < deadline) {    await new Promise(resolve => setTimeout(resolve, 3000));
     const checkResponse = await fetch("https://aihorde.net/api/v2/generate/check/" + encodeURIComponent(job.id), {
       headers, signal: AbortSignal.timeout(12000)
     });
@@ -1497,8 +1491,7 @@ app.get("/api/diagnostics/live-image-provider", async (_req, res) => {
 
 app.post("/api/image", async (req, res) => {
   try {
-    // A free public image provider is also available as a last-resort route,
-    // so image generation does not depend exclusively on Gemini/Cloudflare keys.
+    // A free public image provider is also available as a last-resort route,    // so image generation does not depend exclusively on Gemini/Cloudflare keys.
     const { prompt = "", attachments = [] } = req.body || {};
     if (!String(prompt).trim()) return res.status(400).json({ error: "Image ka description likho." });
 
