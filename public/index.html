@@ -1217,7 +1217,7 @@ document.getElementById("sidebarAccountBtn").onclick=()=>{openCloudAuth();closeS
   await window.NihalNativeAuth?.start(cloudClient);
   const {data}=await cloudClient.auth.getSession();
   if(data.session)await handleCloudSession(data.session.user);else{setCloudAuthMode(false);cloudStatus("Cloud sign-in optional hai. App bina login ke bhi use kar sakte hain.");}
-  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session)handleCloudSession(session.user);else{cloudUser=null;cloudSyncEnabled=false;setCloudAuthMode(false);cloudStatus("Please sign in to continue.");openCloudAuth();}},0);});
+  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session)handleCloudSession(session.user);else{cloudUser=null;cloudSyncEnabled=false;setCloudAuthMode(false);cloudStatus("Cloud sign-in optional hai. App bina login ke bhi use kar sakte hain.");}},0);});
  }catch(error){cloudStatus("Cloud connection error: "+(error.message||"Please try again."));}
 }
 async function handleCloudSession(user){
