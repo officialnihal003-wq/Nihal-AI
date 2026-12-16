@@ -120,6 +120,104 @@ app.post("/api/admin-notify", limitApiRequests({
   }
 });
 
+
+// Daily admin report endpoint. Called only by the scheduled job using a server-side secret.
+app.post("/api/admin-daily-report", async (req, res) => {
+  try {
+    const crypto = require("crypto");
+    const expected = String(process.env.DAILY_REPORT_TOKEN || "");
+    const supplied = String(req.headers["x-report-token"] || "");
+    if (!expected || !supplied) return res.status(401).json({ error: "Unauthorized." });
+    const a = Buffer.from(expected);
+    const b = Buffer.from(supplied);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: "Unauthorized." });
+
+    const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\\/$/, "");
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const resendKey = process.env.RESEND_API_KEY;
+    if (!supabaseUrl || !serviceKey || !resendKey) return res.status(503).json({ error: "Daily report secrets are not configured." });
+
+    const now = new Date();
+    const istNow = new Date(now.getTime() + 330 * 60 * 1000);
+    const todayIst = istNow.toISOString().slice(0, 10);
+    const prevIst = new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate() - 1)).toISOString().slice(0, 10);
+    const startYesterday = new Date(prevIst + "T00:00:00+05:30").toISOString();
+    const endYesterday = new Date(todayIst + "T00:00:00+05:30").toISOString();
+    const start30 = new Date(now.getTime() - 30 * 86400000).toISOString();
+
+    const query = new URLSearchParams({
+      select: "event_type,visitor_id,platform,created_at,metadata",
+      created_at: "gte." + start30,
+      order: "created_at.asc",
+      limit: "10000"
+    });
+    const dbResponse = await fetch(supabaseUrl + "/rest/v1/analytics_events?" + query.toString(), {
+      headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+      signal: AbortSignal.timeout(20000)
+    });
+    const rows = await dbResponse.json().catch(() => []);
+    if (!dbResponse.ok || !Array.isArray(rows)) throw new Error("Analytics query failed (HTTP " + dbResponse.status + ").");
+
+    const yesterday = rows.filter(row => row.created_at >= startYesterday && row.created_at < endYesterday);
+    const count = (list, type) => list.filter(row => row.event_type === type).length;
+    const uniqueVisitors = new Set(rows.filter(row => row.event_type === "page_view" && row.visitor_id).map(row => row.visitor_id)).size;
+    const activeVisitors = new Set(rows.filter(row => row.visitor_id).map(row => row.visitor_id)).size;
+    const revenue = {};
+    yesterday.filter(row => row.event_type === "ad_paid").forEach(row => {
+      const meta = row.metadata || {};
+      const currency = String(meta.currencyCode || "USD");
+      revenue[currency] = (revenue[currency] || 0) + Number(meta.valueMicros || 0) / 1000000;
+    });
+
+    let apkDownloads = "Unavailable";
+    try {
+      const releaseResponse = await fetch("https://api.github.com/repos/officialnihal003-wq/Nihal-AI/releases/tags/android-latest", {
+        headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(10000)
+      });
+      const release = await releaseResponse.json();
+      if (releaseResponse.ok) apkDownloads = (release.assets || []).find(asset => asset.name === "Nihal-AI.apk")?.download_count ?? 0;
+    } catch (_) {}
+
+    const money = Object.keys(revenue).length
+      ? Object.entries(revenue).map(([currency, amount]) => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 4 }).format(amount)).join(" + ")
+      : "₹0.00 (no paid callbacks recorded)";
+    const reportDate = prevIst;
+    const rowsHtml = [
+      ["Website visits", count(yesterday, "page_view")],
+      ["New signups", count(yesterday, "user_signup")],
+      ["Logins", count(yesterday, "user_login")],
+      ["App first opens", count(yesterday, "app_first_open")],
+      ["Chat uses", count(yesterday, "chat_use")],
+      ["Image uses", count(yesterday, "image_use")],
+      ["Video uses", count(yesterday, "video_use")],
+      ["Ad impressions", count(yesterday, "ad_impression")],
+      ["Native ad revenue", money],
+      ["APK downloads (lifetime GitHub count)", apkDownloads],
+      ["Unique visitors (last 30 days)", uniqueVisitors],
+      ["Visitors with activity (last 30 days)", activeVisitors]
+    ].map(([label, value]) => "<tr><td style='padding:10px;border-bottom:1px solid #e5e7eb;color:#475467'>" + label + "</td><td style='padding:10px;border-bottom:1px solid #e5e7eb;font-weight:700;text-align:right'>" + String(value).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch])) + "</td></tr>").join("");
+
+    const emailResponse = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + resendKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: "Nihal AI <onboarding@resend.dev>",
+        to: ["officialnihal003@gmail.com"],
+        subject: "Nihal AI Daily Report — " + reportDate,
+        html: "<div style='font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#172337'><h2>✦ Nihal AI Daily Report</h2><p>Activity summary for <b>" + reportDate + " (IST)</b></p><table style='width:100%;border-collapse:collapse'>" + rowsHtml + "</table><p style='margin:24px 0'><a href='https://nihal-ai-node.onrender.com/admin.html' style='background:#172337;color:#fff;padding:13px 20px;border-radius:9px;text-decoration:none;font-weight:bold'>Open Live Admin Dashboard</a></p><p style='font-size:12px;color:#667085'>First opens are device events, not verified installs. APK downloads are GitHub asset download counts. Ad revenue uses recorded native paid callbacks and may differ from final AdMob reports.</p></div>"
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    const emailResult = await emailResponse.json().catch(() => ({}));
+    if (!emailResponse.ok) throw new Error("Email provider rejected report (HTTP " + emailResponse.status + ").");
+    console.info("[Daily report] Email accepted for " + reportDate);
+    res.json({ ok: true, reportDate, emailId: emailResult.id || null, eventRows: rows.length });
+  } catch (error) {
+    console.error("[Daily report] Failed:", String(error.message || error).slice(0, 200));
+    res.status(502).json({ error: "Daily report could not be sent." });
+  }
+});
+
 app.use("/api/chat", limitApiRequests({
   windowMs: 60 * 1000, max: 30,
   message: "Bahut zyada requests aa rahi hain. 1 minute baad dobara try karein."
