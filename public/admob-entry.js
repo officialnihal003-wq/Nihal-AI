@@ -1,8 +1,9 @@
 import { Capacitor } from '@capacitor/core';
 import { AdMob, BannerAdPluginEvents, BannerAdPosition, BannerAdSize, NativeAdFeed, NativeAdPluginEvents, NativeAdTemplate } from '@capacitor-community/admob';
 
-const BANNER_AD_UNIT_ID = 'ca-app-pub-4744014068555059/1833201548';
-const NATIVE_AD_UNIT_ID = 'ca-app-pub-4744014068555059/5391484825';
+// Temporary Google-provided test units. Restore production units after diagnostics.
+const BANNER_AD_UNIT_ID = 'ca-app-pub-3940256099942544/6300978111';
+const NATIVE_AD_UNIT_ID = 'ca-app-pub-3940256099942544/2247696110';
 const FEED_ID = 'nihal-chat-feed';
 let started = false;
 let attempts = 0;
@@ -27,14 +28,14 @@ async function report(event, detail = '') {
 async function startNihalAdMob() {
   if (started) return;
   if (!Capacitor.isNativePlatform()) {
-    await report('skipped_not_native', 'Native AdMob feed is Android/iOS only; web preview does not request ads.');
+    await report('skipped_not_native', 'AdMob test ads are Android/iOS only; web preview does not request ads.');
     return;
   }
 
   started = true;
   attempts += 1;
   try {
-    await report('starting_native_ads', 'attempt ' + attempts);
+    await report('starting_test_ads', 'Google test ad units; attempt ' + attempts);
 
     let consent = await AdMob.requestConsentInfo();
     if (consent.isConsentFormAvailable && String(consent.status).toUpperCase().includes('REQUIRED')) {
@@ -51,33 +52,31 @@ async function startNihalAdMob() {
 
     await AdMob.initialize();
 
-    // Load the existing production banner independently so a banner failure
-    // never prevents native feed ads from initializing.
     try {
-      await AdMob.addListener(BannerAdPluginEvents.Loaded, () => report('banner_ad_loaded', 'Production banner loaded.'));
-      await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, event => report('banner_ad_failed_to_load', JSON.stringify({ message: event?.message || event })));
+      await AdMob.addListener(BannerAdPluginEvents.Loaded, () => report('test_banner_ad_loaded', 'Google test banner loaded.'));
+      await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, event => report('test_banner_ad_failed_to_load', JSON.stringify({ message: event?.message || event })));
       await AdMob.addListener(BannerAdPluginEvents.SizeChanged, size => {
         const app = document.querySelector('.app');
         if (app) app.style.paddingBottom = size?.height > 0 ? (size.height + 12) + 'px' : '';
-        report('banner_ad_size_changed', JSON.stringify({ width: size?.width, height: size?.height }));
+        report('test_banner_ad_size_changed', JSON.stringify({ width: size?.width, height: size?.height }));
       });
       await AdMob.showBanner({
         adId: BANNER_AD_UNIT_ID,
         adSize: BannerAdSize.ADAPTIVE_BANNER,
         position: BannerAdPosition.BOTTOM_CENTER,
         margin: 0,
-        isTesting: false
+        isTesting: true
       });
-      await report('banner_ad_request_started', 'Production banner request submitted.');
+      await report('test_banner_ad_request_started', 'Google test banner request submitted.');
     } catch (bannerError) {
-      await report('banner_ad_startup_error', bannerError?.message || String(bannerError));
+      await report('test_banner_ad_startup_error', bannerError?.message || String(bannerError));
     }
 
     const feed = await NativeAdFeed.create({
       feedId: FEED_ID,
       adId: NATIVE_AD_UNIT_ID,
       template: NativeAdTemplate.Medium,
-      isTesting: false,
+      isTesting: true,
       androidScrollSnapshot: true,
       style: {
         backgroundColor: '#192638',
@@ -88,16 +87,16 @@ async function startNihalAdMob() {
         callToActionTextColor: '#101827'
       }
     });
-    await feed.addListener(NativeAdPluginEvents.Loaded, event => report('native_ad_loaded', JSON.stringify({ slotKey: event.slotKey })));
-    await feed.addListener(NativeAdPluginEvents.FailedToLoad, event => report('native_ad_failed_to_load', JSON.stringify({ slotKey: event.slotKey, message: event.message })));
-    await feed.addListener(NativeAdPluginEvents.AdImpression, event => report('native_ad_impression', JSON.stringify({ slotKey: event.slotKey })));
-    await feed.addListener(NativeAdPluginEvents.AdPaid, event => report('native_ad_paid', JSON.stringify({ slotKey: event.slotKey, valueMicros: event.valueMicros, currencyCode: event.currencyCode })));
+    await feed.addListener(NativeAdPluginEvents.Loaded, event => report('test_native_ad_loaded', JSON.stringify({ slotKey: event.slotKey })));
+    await feed.addListener(NativeAdPluginEvents.FailedToLoad, event => report('test_native_ad_failed_to_load', JSON.stringify({ slotKey: event.slotKey, message: event.message })));
+    await feed.addListener(NativeAdPluginEvents.AdImpression, event => report('test_native_ad_impression', JSON.stringify({ slotKey: event.slotKey })));
+    await feed.addListener(NativeAdPluginEvents.AdPaid, event => report('test_native_ad_paid', JSON.stringify({ slotKey: event.slotKey, valueMicros: event.valueMicros, currencyCode: event.currencyCode })));
 
     window.dispatchEvent(new Event('nihal-native-ads-ready'));
-    await report('native_feed_created', 'Production native ad unit configured; Google SDK controls ad rendering and clicks.');
+    await report('test_native_feed_created', 'Google test native ad unit configured; test ads only.');
   } catch (error) {
     started = false;
-    await report('native_feed_startup_error', error?.message || String(error));
+    await report('test_native_feed_startup_error', error?.message || String(error));
     if (attempts < 3) setTimeout(startNihalAdMob, 5000);
   }
 }
