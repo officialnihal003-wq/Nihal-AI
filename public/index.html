@@ -508,9 +508,27 @@ button:active,.modeBtn:active,.suggestions button:active{transform:scale(.96);fi
 .native-ad-sponsored-label{padding:3px 9px;border-radius:999px;background:#38205e;color:#d7c4ff;font-size:11px;font-weight:600}
 .native-ad-slot{height:150px;min-height:150px;max-height:150px;flex-basis:150px;border-radius:15px;overflow:hidden}
 @media(max-width:600px){.brand{gap:8px}.brand-name{gap:6px;font-size:19px}.verified-tick{width:25px;height:25px;flex-basis:25px}.native-ad-recommendation{border-radius:20px;padding:11px}.native-ad-slot{height:145px;min-height:145px;max-height:145px;flex-basis:145px}}
+
+/* Match the reference avatar and scalloped verified seal */
+.brand{gap:10px;flex-shrink:0}
+.brand .logo{width:64px;height:64px;flex:0 0 64px;border-radius:50%;padding:0;border:2px solid #a34bfa;background:#16094b;box-shadow:0 0 0 3px #7c2cff55,0 0 25px #8b2cff88}
+.brand .logo img{width:100%;height:100%;object-fit:cover}
+.brand .logo::after{display:none!important;content:none!important}
+.brand-name{font-size:20px;letter-spacing:.2px}
+.verified-tick{width:31px;height:31px;flex:0 0 31px;filter:drop-shadow(0 2px 7px #9b45ff66)}
+.splashLogo{border:3px solid #a34bfa;box-shadow:0 0 0 4px #7c2cff55,0 0 30px #8b2cff99}
+@media(max-width:600px){
+ .app{padding:12px}
+ header{gap:7px;padding:8px 0 14px}
+ .brand{gap:7px}
+ .brand .logo{width:58px;height:58px;flex-basis:58px}
+ .brand-name{font-size:18px;gap:5px}
+ .verified-tick{width:28px;height:28px;flex-basis:28px}
+ header .pill{max-width:112px;white-space:normal;line-height:1.15;font-size:9px;padding:6px 8px}
+}
 </style><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script defer src="/analytics.js"></script><script defer src="/admob.bundle.js?v=20261216native1"></script><script defer src="/native-auth.bundle.js"></script></head>
 <body><div id="launchSplash" aria-label="Nihal AI loading"><div class="splashCore"><div class="splashLogo"><img src="/nihal-ai-robot.svg" alt="Nihal AI logo"></div><div class="splashTitle">NIHAL AI</div><div class="splashCaption">YOUR INTELLIGENT ASSISTANT</div></div></div><script>window.setTimeout(function(){document.body.classList.add("app-ready")},4500);</script><div class="app">
-<header><button type="button" id="sidebarToggle" aria-label="Open menu">☰</button><div class="brand"><div class="logo"><img src="/nihal-ai-robot.svg" alt="Nihal AI logo"></div><span class="brand-name">NIHAL AI<svg class="verified-tick" viewBox="0 0 32 32" role="img" aria-label="Verified"><path fill="#2598ff" d="M16 1.5 20 4l4.7-.4 2.1 4.2 4.1 2.5-.9 4.7.9 4.7-4.1 2.5-2.1 4.2L20 26l-4 4.5L12 26l-4.7.4-2.1-4.2-4.1-2.5.9-4.7-.9-4.7 4.1-2.5 2.1-4.2L12 4z" transform="translate(1 0)"/><path d="m9.5 16.2 4.2 4.1 8.8-9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
+<header><button type="button" id="sidebarToggle" aria-label="Open menu">☰</button><div class="brand"><div class="logo"><img src="/nihal-ai-robot.svg" alt="Nihal AI logo"></div><span class="brand-name">NIHAL AI<svg class="verified-tick" viewBox="0 0 32 32" role="img" aria-label="Verified"><path fill="#A34BFA" d="M16 1.5c2.1 0 3.1 2.3 5.1 2.8 2 .5 4.1-.5 5.7.9 1.5 1.5.4 3.7 1 5.7.5 2 2.7 3.1 2.7 5.1s-2.2 3.1-2.7 5.1c-.6 2 .5 4.2-1 5.7-1.6 1.4-3.7.4-5.7.9-2 .5-3 2.8-5.1 2.8s-3.1-2.3-5.1-2.8c-2-.5-4.1.5-5.7-.9-1.5-1.5-.4-3.7-1-5.7-.5-2-2.7-3.1-2.7-5.1s2.2-3.1 2.7-5.1c.6-2-.5-4.2 1-5.7 1.6-1.4 3.7-.4 5.7-.9 2-.5 3-2.8 5.1-2.8z"/><path d="m9.4 16.1 4.2 4.2 9-9.1" fill="none" stroke="#fff" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><span class="pill">✧ PREMIUM EXPERIENCE</span></header>
 <nav class="workspaceBar" aria-label="Chat workspace"><button type="button" id="newChatBtn">＋ New chat</button><input id="chatSearch" type="search" placeholder="Search chats..." aria-label="Search chats"><select id="projectFilter" aria-label="Filter by project"><option value="">All projects</option></select><button type="button" id="newProjectBtn">＋ Project</button><button type="button" id="aiSettingsBtn">⚙ AI settings</button></nav><aside id="chatLibrary" class="chatLibrary" aria-label="Your chats"></aside><section id="aiSettings" class="aiSettings" hidden><div class="settingsHead"><strong>AI Memory & Custom Instructions</strong><span>Saved only on this device</span></div><label for="memoryNotes">Memory notes</label><textarea id="memoryNotes" rows="3" placeholder="Facts and preferences you want Nihal AI to remember across chats. Do not save passwords or secrets."></textarea><label for="customInstructions">Custom instructions</label><textarea id="customInstructions" rows="3" placeholder="How should Nihal AI respond? Example: Keep answers short, use Hinglish, explain step by step..."></textarea><div class="settingsFoot"><button type="button" id="saveAiSettings">Save settings</button><button type="button" id="closeAiSettings">Close</button></div><small id="settingsStatus">Memory and instructions are stored in this browser on this device.</small></section><div id="sidebarBackdrop"></div><aside id="appSidebar" aria-label="Main menu">
 <div class="sidebarTop"><span class="sidebarBrand">✦ NIHAL AI</span><button type="button" class="sidebarClose" id="sidebarClose" aria-label="Close menu">×</button></div>
 <button type="button" class="sidebarAction primary" id="sidebarNewChat">＋ New chat</button>
