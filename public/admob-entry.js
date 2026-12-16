@@ -79,8 +79,8 @@ async function startNihalAdMob() {
       isTesting: true,
       androidScrollSnapshot: true,
       style: {
-        backgroundColor: '#192638',
-        cornerRadius: 16,
+        backgroundColor: '#131314',
+        cornerRadius: 0,
         headlineColor: '#f5f8ff',
         bodyColor: '#b8c7da',
         callToActionBackgroundColor: '#8ab4f8',
