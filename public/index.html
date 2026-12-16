@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script async src='//libtl.com/sdk.js' data-zone='12503979' data-sdk='show_12503979'></script>
+<!-- Monetag SDK temporarily paused while diagnosing Telegram send/reload issue -->
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#131314"><style id="boot-critical">html,body{margin:0;min-height:100%;background:#131314!important;color:#e3e3e3;color-scheme:dark}body{overflow:hidden}#launchSplash{position:fixed;inset:0;z-index:13000;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,#2d4e7b 0,#17243c 36%,#080d18 78%);color:#f5f8ff}</style><title>Nihal AI Premium</title>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -775,40 +775,7 @@ function isSimpleGreetingReply(message,index){
  return /^(?:hi|hii+|hello|helloo+|hey|heyy+|good morning|good afternoon|good evening|good night|namaste|नमस्ते|हाय|हेलो|सलाम|assalamualaikum|salam|howdy|yo)$/i.test(value);
 }
 function render(forceBottom=false){const stickToBottom=forceBottom||(chat.scrollHeight-chat.scrollTop-chat.clientHeight<140);chat.innerHTML="";const safeMessages=Array.isArray(messages)?messages.filter(m=>m&&typeof m==="object"):[];welcome.style.display=safeMessages.length?"none":"block";const recentAdIndexes=safeMessages.map((item,i)=>item.role==="assistant"?i:-1).filter(i=>i>=0).slice(-1);safeMessages.forEach((m,index)=>{const d=document.createElement("div");d.className="msg "+String(m.role||"assistant");const t=document.createElement("div");t.className="messageBody";if(m.role==="assistant"){renderMarkdown(t,typeof m.text==="string"?m.text:String(m.text||""));addPromptCopyActions(t)}else t.textContent=typeof m.text==="string"?m.text:String(m.text||"");d.appendChild(t);if((typeof m.image==="string"&&m.image)||m.imageUrl){const img=document.createElement("img");img.src=m.image?"data:"+(m.mimeType||"image/png")+";base64,"+m.image:m.imageUrl;img.alt="Generated image";img.loading="lazy";img.decoding="async";img.title="Tap to view full image";img.style.cursor="zoom-in";img.onclick=()=>{const w=window.open();if(w){w.document.write("<title>Nihal AI Image</title><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><body style=\"margin:0;background:#090812;display:grid;place-items:center;min-height:100vh\"><img style=\"max-width:100%;max-height:100vh;object-fit:contain\" src=\""+img.src+"\">
-<script id="monetag-inapp-trigger">
-(function(){
-  function startMonetagInApp(){
-    if (!window.Telegram || !window.Telegram.WebApp) return;
-    if (window.__nihalMonetagStarted) return;
-    if (typeof window.show_12503979 !== "function") {
-      setTimeout(startMonetagInApp, 1000);
-      return;
-    }
-    window.__nihalMonetagStarted = true;
-    setTimeout(function(){
-      try {
-        window.show_12503979({
-          type: 'inApp',
-          inAppSettings: {
-            frequency: 2,
-            capping: 0.1,
-            interval: 30,
-            timeout: 5,
-            everyPage: false
-          }
-        });
-      } catch (error) {
-        console.warn("Monetag in-app ad could not start:", error);
-      }
-    }, 5000);
-  }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", startMonetagInApp, { once: true });
-  } else {
-    startMonetagInApp();
-  }
-})();
-</script>
+
 
 </body>");w.document.close()}};d.appendChild(img);if(m.dimensions){const meta=document.createElement("div");meta.className="imageMeta";meta.textContent="Output: "+m.dimensions+(m.sourceDimensions?" · Source: "+m.sourceDimensions:"");d.appendChild(meta);}const saveImage=document.createElement("button");saveImage.type="button";saveImage.className="context-action";saveImage.textContent="↓ Save image";saveImage.onclick=async()=>{try{let blob;if(m.image){const raw=atob(m.image),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);blob=new Blob([bytes],{type:m.mimeType||"image/png"});}else{const response=await fetch(m.imageUrl);if(!response.ok)throw new Error("Temporary image expired");blob=await response.blob();}downloadBlob(blob,"nihal-ai-image."+(String(m.mimeType||"image/png").split("/")[1]||"png"));saveImage.textContent="Saved"}catch{saveImage.textContent="Save unavailable · URL may expire"}};d.appendChild(saveImage)}else if(m.imageNotSaved){const note=document.createElement("div");note.className="sub";note.textContent="Image is visible only in this session; chat text was saved.";d.appendChild(note)}if(m.notice){const note=document.createElement("div");note.className="sub";note.textContent=String(m.notice);d.appendChild(note)}if(Array.isArray(m.sources)&&m.sources.length){const box=document.createElement("div");box.className="sources";box.textContent="Sources";m.sources.forEach(s=>{if(!s||typeof s!=="object")return;const a=document.createElement("a");a.href=String(s.url||"#");a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(s.title||s.url||"Source");box.appendChild(a)});d.appendChild(box)}chat.appendChild(d);if(m.role==="assistant"&&recentAdIndexes.includes(index)){const recommendation=document.createElement("section");recommendation.className="native-ad-recommendation";const heading=document.createElement("div");heading.className="native-ad-recommendation-heading";const title=document.createElement("span");title.textContent="You might also like";const sponsored=document.createElement("span");sponsored.className="native-ad-sponsored-label";sponsored.textContent="Sponsored";heading.append(title,sponsored);recommendation.appendChild(heading);const slot=document.createElement("capacitor-admob-native");slot.setAttribute("feed-id","nihal-chat-feed");const stableKey=String(m.adKey||("reply-"+activeChatId+"-"+index)).replace(/[^a-zA-Z0-9_-]/g,"-").slice(0,100);slot.setAttribute("slot-key",stableKey);slot.className="native-ad-slot";slot.setAttribute("aria-label","Sponsored recommendation");recommendation.appendChild(slot);chat.appendChild(recommendation)}});requestAnimationFrame(()=>{if(stickToBottom)chat.scrollTop=chat.scrollHeight});}
 function save(){
