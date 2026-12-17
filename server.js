@@ -112,10 +112,13 @@ app.get("/api/monetag-postback", async (req, res) => {
       limit: "1"
     });
     const existingResponse = await fetch(supabaseUrl + "/rest/v1/analytics_events?" + lookup.toString(), {
-      headers: { apikey: serviceKey },
+      headers: { apikey: serviceKey, "User-Agent": "NihalAI-Backend/1.0" },
       signal: AbortSignal.timeout(10000)
     });
-    if (!existingResponse.ok) throw new Error("Postback duplicate check failed (HTTP " + existingResponse.status + ").");
+    if (!existingResponse.ok) {
+      const detail = await existingResponse.text().catch(() => "");
+      throw new Error("Postback duplicate check failed (HTTP " + existingResponse.status + "): " + detail.slice(0, 180));
+    }
     const existing = await existingResponse.json();
     if (Array.isArray(existing) && existing.length) return res.status(200).send("OK");
 
@@ -144,6 +147,7 @@ app.get("/api/monetag-postback", async (req, res) => {
       method: "POST",
       headers: {
         apikey: serviceKey,
+        "User-Agent": "NihalAI-Backend/1.0",
         "Content-Type": "application/json",
         Prefer: "return=minimal"
       },
