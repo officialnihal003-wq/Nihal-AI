@@ -1497,7 +1497,7 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
       imageBuffer = await sharp(imageBuffer)
         .rotate()
         .resize(2560, 1440, { fit: "cover", position: "centre" })
-        .png({ compressionLevel: 8 })
+        .webp({ quality: 84, effort: 4 })
         .toBuffer();
       if (title) {
         const fontSize = Math.min(112, Math.max(58, Math.floor(1080 / title.length * 1.55)));
@@ -1511,9 +1511,9 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
           <text x="1280" y="748" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="${fontSize}" font-weight="700" letter-spacing="7" fill="#fff7ff" stroke="#250b32" stroke-width="3" paint-order="stroke" filter="url(#glow)">${safeTitle}</text>
           <path d="M760 800 H1800" stroke="#c04bff" stroke-width="3" opacity=".72"/>
         </svg>`);
-        imageBuffer = await sharp(imageBuffer).composite([{ input: overlay }]).png({ compressionLevel: 8 }).toBuffer();
+        imageBuffer = await sharp(imageBuffer).composite([{ input: overlay }]).webp({ quality: 84, effort: 4 }).toBuffer();
       }
-      return res.json({ ...payload, image: imageBuffer.toString("base64"), mimeType: "image/png", dimensions: "2560x1440" });
+      return res.json({ ...payload, image: imageBuffer.toString("base64"), mimeType: "image/webp", dimensions: "2560x1440" });
     }
   } catch (error) {
     console.error("YouTube banner post-processing failed:", error.message || "unknown");
@@ -1573,7 +1573,7 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
         );
         imagePipeline = imagePipeline.composite([{ input: overlay }]);
       }
-      const imageBuffer = await imagePipeline.png({ compressionLevel: 8 }).toBuffer();
+      const imageBuffer = await imagePipeline.webp({ quality: 84, effort: 4 }).toBuffer();
       const finalMeta = await sharp(imageBuffer).metadata();
       if (finalMeta.width !== outputWidth || finalMeta.height !== outputHeight) {
         throw new Error("Output dimension verification failed: expected " + outputWidth + "x" + outputHeight + ", received " + finalMeta.width + "x" + finalMeta.height);
@@ -1587,7 +1587,7 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
       return res.json({
         ...payload,
         image: imageBuffer.toString("base64"),
-        mimeType: "image/png",
+        mimeType: "image/webp",
         dimensions: outputWidth + "x" + outputHeight,
         sourceDimensions: (sourceMeta.width || "?") + "x" + (sourceMeta.height || "?"),
         aspectRatio: outputWidth + ":" + outputHeight
