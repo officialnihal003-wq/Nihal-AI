@@ -1654,6 +1654,20 @@ app.get("/api/diagnostics/live-image-provider", async (_req, res) => {
 });
 
 app.post("/api/image", async (req, res) => {
+  const imageRequestStartedAt = Date.now();
+  const imageRequestId = require("crypto").randomBytes(5).toString("hex");
+  res.on("finish", () => console.info("IMAGE_HTTP_RESPONSE_FINISHED", JSON.stringify({
+    requestId: imageRequestId,
+    status: res.statusCode,
+    durationMs: Date.now() - imageRequestStartedAt,
+    contentLength: res.getHeader("Content-Length") || null,
+    contentEncoding: res.getHeader("Content-Encoding") || null
+  })));
+  console.info("IMAGE_HTTP_REQUEST_STARTED", JSON.stringify({
+    requestId: imageRequestId,
+    promptLength: String(req.body?.prompt || "").length,
+    attachmentCount: Array.isArray(req.body?.attachments) ? req.body.attachments.length : 0
+  }));
   try {
     // A free public image provider is also available as a last-resort route,    // so image generation does not depend exclusively on Gemini/Cloudflare keys.
     const { prompt = "", attachments = [] } = req.body || {};
