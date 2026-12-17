@@ -1489,13 +1489,12 @@ function extractAdCopy(prompt, label) {
   return match ? match[1].trim() : "";
 }
 function sendImageJsonResponse(res, body) {
-  const serialized = Buffer.from(JSON.stringify(body), "utf8");
-  res.status(200);
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Content-Length", String(serialized.length));
-  res.setHeader("Cache-Control", "no-store");
-  console.info("IMAGE_HTTP_RESPONSE_QUEUED", JSON.stringify({ bytes: serialized.length }));
-  return res.end(serialized);
+  const serializedBytes = Buffer.byteLength(JSON.stringify(body), "utf8");
+  res.set("Cache-Control", "no-store");
+  console.info("IMAGE_HTTP_RESPONSE_QUEUED", JSON.stringify({ bytes: serializedBytes }));
+  // Use Express's standard JSON responder so it owns serialization, headers,
+  // content length and socket completion consistently in WebView clients.
+  return res.status(200).json(body);
 }
 async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, targetHeight = 1024) {
   try {
