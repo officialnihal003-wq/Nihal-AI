@@ -137,6 +137,28 @@ jobs:
           PY
       - name: Sync Capacitor
         run: npx cap sync android
+      - name: Set Android WebView startup background to dark
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          files = list(Path('android/app/src/main/java').rglob('MainActivity.java'))
+          if len(files) != 1:
+              raise SystemExit(f'Expected one MainActivity.java, found {len(files)}')
+          p = files[0]
+          source = p.read_text()
+          if 'import android.graphics.Color;' not in source:
+              source = source.replace('import com.getcapacitor.BridgeActivity;', 'import android.graphics.Color;\\nimport android.os.Bundle;\\nimport com.getcapacitor.BridgeActivity;')
+          if 'import android.os.Bundle;' not in source:
+              source = source.replace('import android.graphics.Color;', 'import android.graphics.Color;\\nimport android.os.Bundle;')
+          if 'getWebView().setBackgroundColor' not in source:
+              if re.search(r'super\\.onCreate\\(savedInstanceState\\);', source):
+                  source = re.sub(r'(super\\.onCreate\\(savedInstanceState\\);)', r'\\1\\n        getBridge().getWebView().setBackgroundColor(Color.rgb(9, 7, 20));', source, count=1)
+              else:
+                  source = re.sub(r'(public class MainActivity extends BridgeActivity\\s*\\{)', r'\\1\\n    @Override\\n    public void onCreate(Bundle savedInstanceState) {\\n        super.onCreate(savedInstanceState);\\n        getBridge().getWebView().setBackgroundColor(Color.rgb(9, 7, 20));\\n    }\\n', source, count=1)
+          p.write_text(source)
+          print(f'Configured dark WebView background in {p}.')
+          PY
       - name: Build debug APK
         run: |
           cd android
