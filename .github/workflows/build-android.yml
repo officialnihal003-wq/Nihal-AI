@@ -164,11 +164,11 @@ jobs:
       - name: Verify APK
         run: |
           test -s android/app/build/outputs/apk/debug/app-debug.apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk Nihal AI.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "Nihal AI.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: nihal-ai-android-apk
-          path: Nihal AI.apk
+          path: "Nihal AI.apk"
           if-no-files-found: error
           retention-days: 30
       - name: Publish direct APK download
@@ -177,7 +177,7 @@ jobs:
           tag_name: android-latest
           name: Nihal AI Android APK
           body: "Nihal AI Android APK with official Nihal AI launcher logo."
-          files: Nihal AI.apk
+          files: "Nihal AI.apk"
           make_latest: true
           prerelease: true
         env:
