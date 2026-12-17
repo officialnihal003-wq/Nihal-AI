@@ -216,7 +216,7 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
     }
     const replyMarkup = {
       inline_keyboard: [[{
-        text: "📲 Download Nihal AI APK",
+        text: "📲 Download Official APK",
         url: "https://github.com/officialnihal003-wq/Nihal-AI/releases/download/android-latest/Nihal-AI.apk"
       }]]
     };
@@ -225,7 +225,7 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: chatId,
-        text: "🤖 Welcome to Nihal AI!\\n\\nWelcome! Download the official Nihal AI APK using the button below.\\n\\nNihal AI – Your AI Assistant.",
+        text: "🤖 𝗪𝗲𝗹𝗰𝗼𝗺𝗲 𝘁𝗼 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜\n\n𝗬𝗼𝘂𝗿 𝗽𝗲𝗿𝘀𝗼𝗻𝗮𝗹 𝗔𝗜 𝗮𝘀𝘀𝗶𝘀𝘁𝗮𝗻𝘁 𝗶𝘀 𝗿𝗲𝗮𝗱𝘆!\n\n𝗚𝗲𝘁 𝘁𝗵𝗲 𝗼𝗳𝗳𝗶𝗰𝗶𝗮𝗹 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 𝗮𝗽𝗽 𝗮𝗻𝗱 𝗲𝘅𝗽𝗲𝗿𝗶𝗲𝗻𝗰𝗲 𝘀𝗺𝗮𝗿𝘁𝗲𝗿 𝗔𝗜 𝗮𝘁 𝘆𝗼𝘂𝗿 𝗳𝗶𝗻𝗴𝗲𝗿𝘁𝗶𝗽𝘀.\n\n👇 𝗧𝗮𝗽 𝗯𝗲𝗹𝗼𝘄 𝘁𝗼 𝗱𝗼𝘄𝗻𝗹𝗼𝗮𝗱 𝘁𝗵𝗲 𝗮𝗽𝗽.\n\n𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 — 𝗦𝗺𝗮𝗿𝘁. 𝗦𝗶𝗺𝗽𝗹𝗲. 𝗣𝗼𝘄𝗲𝗿𝗳𝘂𝗹.",
         reply_markup: replyMarkup
       }),
       signal: AbortSignal.timeout(12000)
