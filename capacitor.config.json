@@ -6,6 +6,17 @@
     "url": "https://nihal-ai-node.onrender.com",
     "androidScheme": "https",
     "cleartext": false,
-    "allowNavigation": ["nihal-ai-node.onrender.com"]
+    "allowNavigation": [
+      "nihal-ai-node.onrender.com"
+    ]
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "backgroundColor": "#131314",
+      "showSpinner": true,
+      "spinnerColor": "#8ab4f8",
+      "launchFadeOutDuration": 150
+    }
   }
 }
