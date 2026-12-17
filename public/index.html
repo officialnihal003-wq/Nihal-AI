@@ -1250,9 +1250,9 @@ document.getElementById("sidebarAccountBtn").onclick=()=>{openCloudAuth();closeS
   cloudClient=window.supabase.createClient(config.supabaseUrl,config.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"implicit"}});
   await window.NihalNativeAuth?.start(cloudClient);
   const {data}=await cloudClient.auth.getSession();
-  if(data.session)await handleCloudSession(data.session.user);else{setCloudAuthMode(false);cloudStatus("Cloud sign-in optional hai. App bina login ke bhi use kar sakte hain.");}
-  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session)handleCloudSession(session.user);else{cloudUser=null;cloudSyncEnabled=false;setCloudAuthMode(false);cloudStatus("Cloud sign-in optional hai. App bina login ke bhi use kar sakte hain.");}},0);});
- }catch(error){cloudStatus("Cloud connection error: "+(error.message||"Please try again."));}
+  if(data.session){await handleCloudSession(data.session.user);}else{setCloudAuthMode(false);cloudStatus("Continue with Google to create an account or sign in before using Nihal AI.");openCloudAuth();}
+  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session){handleCloudSession(session.user);}else{cloudUser=null;cloudSyncEnabled=false;setCloudAuthMode(false);cloudStatus("Please sign in with Google to continue using Nihal AI.");openCloudAuth();}},0);});
+ }catch(error){setCloudAuthMode(false);cloudStatus("Sign-in setup error: "+(error.message||"Please try again."));openCloudAuth();}
 }
 async function handleCloudSession(user){
  if(cloudUser?.id===user.id&&cloudSyncEnabled)return;
