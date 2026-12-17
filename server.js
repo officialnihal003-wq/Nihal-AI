@@ -95,7 +95,7 @@ app.get("/api/monetag-postback", async (req, res) => {
     }
 
     const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const serviceKey = (process.env.supabase_service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY);
     if (!supabaseUrl || !serviceKey) {
       console.error("[Monetag postback] Supabase storage is not configured.");
       return res.status(503).send("Storage unavailable");
@@ -196,7 +196,7 @@ app.post("/api/telegram/track", async (req, res) => {
     if(!authDate||Math.abs(Date.now()/1000-authDate)>86400)return res.status(401).json({error:"Telegram session expired."});
     const user=JSON.parse(params.get("user")||"{}");if(!user.id)return res.status(400).json({error:"Telegram user missing."});
     const visitorId="tg_"+crypto.createHmac("sha256",token).update(String(user.id)).digest("hex").slice(0,32);
-    const url=String(process.env.SUPABASE_URL||"").replace(/\/$/,""),key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const url=String(process.env.SUPABASE_URL||"").replace(/\/$/,""),key=(process.env.supabase_service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY);
     if(!url||!key)return res.status(503).json({error:"Analytics storage unavailable."});
     const dedupe=crypto.createHash("sha256").update(visitorId+"|"+new Date().toISOString().slice(0,10)).digest("hex");
     const q=new URLSearchParams({select:"event_type","metadata->>telegram_dedupe":"eq."+dedupe,limit:"1"});
@@ -215,7 +215,7 @@ app.get("/api/admin/lifetime-metrics", async (req,res)=>{
   try{
     const accessToken=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
     if(!accessToken)return res.status(401).json({error:"Unauthorized."});
-    const base=String(process.env.SUPABASE_URL||"").replace(/\/$/,""),anon=process.env.SUPABASE_ANON_KEY,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const base=String(process.env.SUPABASE_URL||"").replace(/\/$/,""),anon=process.env.SUPABASE_ANON_KEY,key=(process.env.supabase_service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY);
     if(!base||!anon||!key)return res.status(503).json({error:"Analytics configuration unavailable."});
     const verify=await fetch(base+"/auth/v1/user",{headers:{apikey:anon,Authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(10000)});
     const user=await verify.json().catch(()=>({}));
@@ -317,7 +317,7 @@ app.post("/api/admin-daily-report", async (req, res) => {
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: "Unauthorized." });
 
     const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const serviceKey = (process.env.supabase_service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY);
     const resendKey = process.env.RESEND_API_KEY;
     if (!supabaseUrl || !serviceKey || !resendKey) return res.status(503).json({ error: "Daily report secrets are not configured." });
 
