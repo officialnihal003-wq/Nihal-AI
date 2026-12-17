@@ -46,6 +46,25 @@ jobs:
         run: npx esbuild public/admob-entry.js --bundle --platform=browser --format=iife --outfile=public/admob.bundle.js
       - name: Create Android project
         run: npx cap add android
+      - name: Force clean Android app display name
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path('android/app/src/main/res')
+          for path in root.glob('values*/strings.xml'):
+              source = path.read_text()
+              if re.search(r'<string name="app_name">.*?</string>', source, flags=re.S):
+                  source = re.sub(r'<string name="app_name">.*?</string>', '<string name="app_name">Nihal AI</string>', source, flags=re.S)
+              else:
+                  source = source.replace('</resources>', '    <string name="app_name">Nihal AI</string>\\n</resources>')
+              path.write_text(source)
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          source = manifest.read_text()
+          source = re.sub(r'android:label="[^"]*"', 'android:label="@string/app_name"', source, count=1)
+          manifest.write_text(source)
+          print('Android launcher label forced to Nihal AI.')
+          PY
       - name: Set dark native launch background (avoid white flash)
         run: |
           python3 - <<'PY'
