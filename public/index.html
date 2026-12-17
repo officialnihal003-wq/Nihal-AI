@@ -1252,7 +1252,7 @@ document.getElementById("sidebarAccountBtn").onclick=()=>{openCloudAuth();closeS
   const {data}=await cloudClient.auth.getSession();
   const nativeApp=window.NihalNativeAuth?.isNative?.()===true;
   if(data.session){await handleCloudSession(data.session.user);}else if(nativeApp){setCloudAuthMode(false);cloudStatus("Continue with Google to create an account or sign in before using Nihal AI.");openCloudAuth();}else{setCloudAuthMode(false);cloudStatus("Cloud sign-in optional. You can use Nihal AI without connecting an account.");}
-  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session){handleCloudSession(session.user);}else{cloudUser=null;cloudSyncEnabled=false;setCloudAuthMode(false);if(window.NihalNativeAuth?.isNative?.()===true){cloudStatus("Please sign in with Google to continue using Nihal AI.");openCloudAuth();}else{cloudStatus("Signed out. Cloud sync is disconnected.");}},0);});
+  cloudClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session){handleCloudSession(session.user);}else{cloudUser=null;cloudSyncEnabled=false;setCloudAuthMode(false);if(window.NihalNativeAuth?.isNative?.()===true){cloudStatus("Please sign in with Google to continue using Nihal AI.");openCloudAuth();}else{cloudStatus("Signed out. Cloud sync is disconnected.");}}},0);});
  }catch(error){setCloudAuthMode(false);cloudStatus("Sign-in setup error: "+(error.message||"Please try again."));if(window.NihalNativeAuth?.isNative?.()===true)openCloudAuth();}
 }
 async function handleCloudSession(user){
