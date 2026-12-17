@@ -803,7 +803,7 @@ async function understandImagePrompt(userPrompt, hasReferenceImage) {
     const data = await geminiRequest("gemini-3.8-flash", {
       contents: [{ role: "user", parts: [{ text: instruction + "\n\nUser's image request: " + String(userPrompt).slice(0, 5000) + (hasReferenceImage ? "\nA reference image is attached; use it as visual guidance." : "") }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 700 }
-    });
+    }, 18000);
     const refined = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
     return refined || String(userPrompt).slice(0, 5000);
   } catch (error) {
@@ -1706,7 +1706,19 @@ app.post("/api/image", async (req, res) => {
       else if (ratio === "9:16") { width = 720; height = 1280; }
       else { width = 1024; height = 1024; }
     }
-    const refinedPrompt = await understandImagePrompt(rawPrompt, files.length > 0).catch(error => { console.error("Image prompt refinement skipped:", error.message || "unknown"); return rawPrompt; });
+    // Short, straightforward prompts do not need a second AI call. This avoids
+    // spending up to three minutes refining a prompt before image generation starts.
+    const needsPromptRefinement = rawPrompt.length > 180 || files.length > 0 ||
+      /(?:logo|thumbnail|banner|poster|channel art|exact text|write .* on|likhna|naam|text:)/i.test(rawPrompt);
+    let refinedPrompt = rawPrompt;
+    if (needsPromptRefinement) {
+      const refinementStartedAt = Date.now();
+      console.info("IMAGE_PROMPT_REFINEMENT_STARTED", JSON.stringify({ requestId: imageRequestId, promptLength: rawPrompt.length }));
+      refinedPrompt = await understandImagePrompt(rawPrompt, files.length > 0);
+      console.info("IMAGE_PROMPT_REFINEMENT_FINISHED", JSON.stringify({ requestId: imageRequestId, durationMs: Date.now() - refinementStartedAt }));
+    } else {
+      console.info("IMAGE_PROMPT_REFINEMENT_SKIPPED", JSON.stringify({ requestId: imageRequestId, reason: "simple_prompt" }));
+    }
     const sendImage = payload => sendGeneratedImage(res, payload, rawPrompt, width, height);
     let textPrompt = String(refinedPrompt || "").trim() + "\n\nNON-NEGOTIABLE ORIGINAL USER BRIEF: " + rawPrompt + "\nSUBJECT FIDELITY: Follow the original brief exactly. Do not add any person, woman, man, face, character, animal, object, logo, or scene unless explicitly requested. Never replace the requested subject with an unrelated portrait or stock-style image." + (width > height ? "\nLANDSCAPE COMPOSITION REQUIREMENT: Compose natively as a wide horizontal 16:9 image. Keep the entire main subject inside the central 70 percent width; extend environment naturally to both left and right edges. Do not create a square image, portrait image, poster, or vertical composition. The requested output canvas is " + width + "x" + height + " pixels." : "");
     if (/\b(?:youtube|yt)\s+channel\b/i.test(rawPrompt) && /\b(?:bana|banaa|banao|banado|bna|bnaa|create|make|design|generate)\b/i.test(rawPrompt)) {
@@ -1717,6 +1729,7 @@ app.post("/api/image", async (req, res) => {
     // Treat it as a best-effort provider and fall through to existing providers on any failure.
     if (!files.length) {
       try {
+        console.info("IMAGE_PROVIDER_STARTED", JSON.stringify({ requestId: imageRequestId, provider: "grexlabs-free" }));
         const freeResult = await generateGrexLabsImage(textPrompt, width, height);
         return await sendImage({ reply: "Image ready hai!", image: freeResult.image, mimeType: freeResult.mimeType, provider: "grexlabs-free" });
       } catch (grexError) {
