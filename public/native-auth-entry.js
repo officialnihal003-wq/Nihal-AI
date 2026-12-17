@@ -1,11 +1,20 @@
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
+import { SplashScreen } from '@capacitor/splash-screen';
 const CALLBACK_URL = 'com.nihal.ai://login-callback';
 const WEB_CALLBACK_URL = 'https://nihal-ai-node.onrender.com';
 let client = null;
 let listenerReady = false;
 function report(message) { console.info('[Nihal AI Auth]', message); }
+
+// Keep the branded native launch screen visible until the app's HTML is parsed.
+// This prevents a blank WebView flash while the remote app is starting.
+if (Capacitor.isNativePlatform()) {
+  const hideNativeSplash = () => SplashScreen.hide().catch(error => report('Native splash hide failed: ' + (error?.message || String(error))));
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hideNativeSplash, { once: true });
+  else hideNativeSplash();
+}
 async function acceptCallback(url) {
   if (!url || !url.startsWith(CALLBACK_URL) || !client) return;
   try {
