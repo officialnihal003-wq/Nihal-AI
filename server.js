@@ -179,6 +179,65 @@ app.post("/api/admob-diagnostic", (req, res) => {
   res.json({ ok: true });
 });
 
+// Validate Telegram Mini App initData and record one privacy-preserving unique-user event.
+app.post("/api/telegram/track", async (req, res) => {
+  try {
+    const crypto = require("crypto"), token = String(process.env.TELEGRAM_BOT_TOKEN || "");
+    const initData = String(req.body?.initData || "");
+    if (!token || !initData || initData.length > 8192) return res.status(400).json({error:"Telegram data unavailable."});
+    const params = new URLSearchParams(initData), suppliedHash = params.get("hash") || "";
+    params.delete("hash");
+    const checkString = [...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");
+    const secret = crypto.createHmac("sha256","WebAppData").update(token).digest();
+    const expected = crypto.createHmac("sha256",secret).update(checkString).digest("hex");
+    const a=Buffer.from(expected,"hex"), b=Buffer.from(suppliedHash,"hex");
+    if(!suppliedHash||a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:"Telegram verification failed."});
+    const authDate=Number(params.get("auth_date")||0);
+    if(!authDate||Math.abs(Date.now()/1000-authDate)>86400)return res.status(401).json({error:"Telegram session expired."});
+    const user=JSON.parse(params.get("user")||"{}");if(!user.id)return res.status(400).json({error:"Telegram user missing."});
+    const visitorId="tg_"+crypto.createHmac("sha256",token).update(String(user.id)).digest("hex").slice(0,32);
+    const url=String(process.env.SUPABASE_URL||"").replace(/\/$/,""),key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if(!url||!key)return res.status(503).json({error:"Analytics storage unavailable."});
+    const dedupe=crypto.createHash("sha256").update(visitorId+"|"+new Date().toISOString().slice(0,10)).digest("hex");
+    const q=new URLSearchParams({select:"event_type","metadata->>telegram_dedupe":"eq."+dedupe,limit:"1"});
+    const check=await fetch(url+"/rest/v1/analytics_events?"+q,{headers:{apikey:key,"User-Agent":"NihalAI-Backend/1.0"},signal:AbortSignal.timeout(10000)});
+    if(!check.ok)throw new Error("Telegram duplicate check failed.");
+    if(!(await check.json()).length){
+      const insert=await fetch(url+"/rest/v1/analytics_events",{method:"POST",headers:{apikey:key,"Content-Type":"application/json",Prefer:"return=minimal","User-Agent":"NihalAI-Backend/1.0"},body:JSON.stringify({event_type:"telegram_user_open",visitor_id:visitorId,platform:"telegram",created_at:new Date().toISOString(),metadata:{telegram_dedupe:dedupe}}),signal:AbortSignal.timeout(10000)});
+      if(!insert.ok)throw new Error("Telegram analytics insert failed.");
+    }
+    res.json({ok:true});
+  }catch(error){console.warn("[Telegram analytics] "+String(error.message||error).slice(0,160));res.status(503).json({error:"Telegram analytics temporarily unavailable."});}
+});
+
+// Private lifetime analytics endpoint. Only the authorized admin account can read it.
+app.get("/api/admin/lifetime-metrics", async (req,res)=>{
+  try{
+    const accessToken=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
+    if(!accessToken)return res.status(401).json({error:"Unauthorized."});
+    const base=String(process.env.SUPABASE_URL||"").replace(/\/$/,""),anon=process.env.SUPABASE_ANON_KEY,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if(!base||!anon||!key)return res.status(503).json({error:"Analytics configuration unavailable."});
+    const verify=await fetch(base+"/auth/v1/user",{headers:{apikey:anon,Authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(10000)});
+    const user=await verify.json().catch(()=>({}));
+    if(!verify.ok||String(user.email||"").toLowerCase()!=="officialnihal003@gmail.com")return res.status(403).json({error:"Admin access required."});
+    let rows=[],offset=0,more=true;
+    while(more&&offset<200000){
+      const q=new URLSearchParams({select:"event_type,visitor_id,session_id,platform,created_at,metadata",order:"created_at.asc",limit:"1000",offset:String(offset)});
+      const response=await fetch(base+"/rest/v1/analytics_events?"+q,{headers:{apikey:key,"User-Agent":"NihalAI-Backend/1.0"},signal:AbortSignal.timeout(20000)});
+      if(!response.ok)throw new Error("Lifetime analytics query failed ("+response.status+").");
+      const page=await response.json();if(!Array.isArray(page))throw new Error("Unexpected analytics response.");
+      rows.push(...page);more=page.length===1000;offset+=page.length;
+    }
+    const count=t=>rows.filter(x=>x.event_type===t).length,unique=t=>new Set(rows.filter(x=>x.event_type===t&&x.visitor_id).map(x=>x.visitor_id)).size;
+    const monetag=rows.filter(x=>x.event_type==="ad_paid"&&x.metadata?.provider==="monetag");
+    const monetagEstimated=monetag.reduce((sum,x)=>sum+Number(x.metadata?.estimated_price||0),0);
+    let apkDownloads=null;
+    try{const gh=await fetch("https://api.github.com/repos/officialnihal003-wq/Nihal-AI/releases/tags/android-latest",{headers:{Accept:"application/vnd.github+json"},signal:AbortSignal.timeout(10000)});const release=await gh.json();if(gh.ok)apkDownloads=(release.assets||[]).find(x=>x.name==="Nihal-AI.apk")?.download_count??0;}catch(_){}
+    res.setHeader("Cache-Control","no-store");
+    res.json({ok:true,generatedAt:new Date().toISOString(),eventsLoaded:rows.length,totals:{visits:count("page_view"),uniqueVisitors:unique("page_view"),signups:count("user_signup"),signupUsers:unique("user_signup"),logins:count("user_login"),loginUsers:unique("user_login"),firstOpens:count("app_first_open"),chats:count("chat_use"),images:count("image_use"),videos:count("video_use"),telegramUsers:unique("telegram_user_open"),telegramOpens:count("telegram_user_open"),apkDownloads,monetagValuedEvents:monetag.length,monetagEstimatedUsd:Number(monetagEstimated.toFixed(8))},recent:rows.slice(-35).reverse().map(x=>({event:x.event_type,platform:x.platform||"",createdAt:x.created_at}))});
+  }catch(error){console.error("[Admin lifetime metrics]",String(error.message||error).slice(0,180));res.status(502).json({error:"Lifetime analytics could not be loaded."});}
+});
+
 // Send verified account activity alerts to the Nihal AI admin through Resend.
 // The client never receives or handles the Resend API key.
 const adminNoticeRecent = new Map();
