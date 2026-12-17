@@ -1488,6 +1488,15 @@ function extractAdCopy(prompt, label) {
   const match = String(prompt || "").match(new RegExp(label + "\\s*:\\s*[\"“]([^\"”\\n]{1,100})[\"”]", "i"));
   return match ? match[1].trim() : "";
 }
+function sendImageJsonResponse(res, body) {
+  const serialized = Buffer.from(JSON.stringify(body), "utf8");
+  res.status(200);
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Content-Length", String(serialized.length));
+  res.setHeader("Cache-Control", "no-store");
+  console.info("IMAGE_HTTP_RESPONSE_QUEUED", JSON.stringify({ bytes: serialized.length }));
+  return res.end(serialized);
+}
 async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, targetHeight = 1024) {
   try {
     const isYoutubeBanner = /youtube/i.test(rawPrompt) && /(banner|channel|cover|header)/i.test(rawPrompt);
@@ -1584,7 +1593,7 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
         output: finalMeta.width + "x" + finalMeta.height,
         ratio: (finalMeta.width / finalMeta.height).toFixed(4)
       }));
-      return res.json({
+      return sendImageJsonResponse(res, {
         ...payload,
         image: imageBuffer.toString("base64"),
         mimeType: "image/webp",
@@ -1597,7 +1606,7 @@ async function sendGeneratedImage(res, payload, rawPrompt, targetWidth = 1024, t
       return res.status(502).json({ error: "Image bani, lekin requested dimensions verify nahi ho paaye. Square image ko galti se final bolkar nahi bheja gaya. Dobara try karein." });
     }
   }
-  return res.json(payload);
+  return sendImageJsonResponse(res, payload);
 }
 
 app.get("/api/diagnostics/image-ratio", async (_req, res) => {
