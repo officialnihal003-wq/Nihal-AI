@@ -19,7 +19,8 @@
     "@capacitor-community/admob": "^8.4.2",
     "esbuild": "^0.25.12",
     "@capacitor/app": "^8.0.0",
-    "@capacitor/browser": "^8.0.0"
+    "@capacitor/browser": "^8.0.0",
+    "@capacitor/splash-screen": "^8.0.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0"
