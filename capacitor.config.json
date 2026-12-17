@@ -12,7 +12,7 @@
   },
   "plugins": {
     "SplashScreen": {
-      "launchAutoHide": false,
+      "launchAutoHide": true,
       "backgroundColor": "#131314",
       "showSpinner": true,
       "spinnerColor": "#8ab4f8",
