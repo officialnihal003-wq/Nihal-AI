@@ -179,6 +179,93 @@ app.post("/api/admob-diagnostic", (req, res) => {
   res.json({ ok: true });
 });
 
+// Telegram bot /start reply with a direct APK download button.
+const telegramBotToken = String(process.env.TELEGRAM_BOT_TOKEN || "");
+const telegramWebhookSecret = telegramBotToken
+  ? require("crypto").createHash("sha256").update("NihalAI Telegram webhook|" + telegramBotToken).digest("hex")
+  : "";
+app.post("/api/telegram/bot-webhook", async (req, res) => {
+  if (!telegramBotToken || !telegramWebhookSecret ||
+      req.get("X-Telegram-Bot-Api-Secret-Token") !== telegramWebhookSecret) {
+    return res.sendStatus(401);
+  }
+  // Acknowledge promptly; Telegram retries webhook deliveries that time out.
+  res.sendStatus(200);
+  try {
+    const message = req.body?.message;
+    const chatId = message?.chat?.id;
+    const text = String(message?.text || "").trim();
+    if (!chatId || !text.startsWith("/")) return;
+    const command = text.split(/\\s+/)[0].split("@")[0].toLowerCase();
+    if (command !== "/start") return;
+    const crypto = require("crypto");
+    const userId = message?.from?.id;
+    if (userId) {
+      const visitorId = "bot_" + crypto.createHmac("sha256", telegramBotToken).update(String(userId)).digest("hex").slice(0, 32);
+      const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\\/$/, "");
+      const serviceKey = process.env.supabase_service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (supabaseUrl && serviceKey) {
+        const event = { event_type: "bot_start", visitor_id: visitorId, platform: "telegram", created_at: new Date().toISOString(), metadata: { source: "telegram_bot_start" } };
+        const stored = await fetch(supabaseUrl + "/rest/v1/analytics_events", {
+          method: "POST",
+          headers: { apikey: serviceKey, "Content-Type": "application/json", Prefer: "return=minimal", "User-Agent": "NihalAI-Backend/1.0" },
+          body: JSON.stringify(event), signal: AbortSignal.timeout(8000)
+        });
+        if (!stored.ok) console.warn("[Telegram bot] Start analytics insert failed:", stored.status);
+      }
+    }
+    const replyMarkup = {
+      inline_keyboard: [[{
+        text: "📲 Download Nihal AI APK",
+        url: "https://github.com/officialnihal003-wq/Nihal-AI/releases/download/android-latest/Nihal-AI.apk"
+      }]]
+    };
+    const sent = await fetch("https://api.telegram.org/bot" + telegramBotToken + "/sendMessage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: "🤖 Welcome to Nihal AI!\\n\\nWelcome! Download the official Nihal AI APK using the button below.\\n\\nNihal AI – Your AI Assistant.",
+        reply_markup: replyMarkup
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!sent.ok) console.warn("[Telegram bot] sendMessage failed:", sent.status, (await sent.text()).slice(0, 180));
+  } catch (error) {
+    console.warn("[Telegram bot] Webhook handling failed:", String(error.message || error).slice(0, 180));
+  }
+});
+
+// Register the webhook on every server start/deploy. This uses the existing bot token
+// already configured on the Render service; no token is exposed to the client.
+async function registerTelegramBotWebhook() {
+  if (!telegramBotToken || !telegramWebhookSecret) {
+    console.warn("[Telegram bot] TELEGRAM_BOT_TOKEN is not configured; bot webhook was not registered.");
+    return;
+  }
+  try {
+    const response = await fetch("https://api.telegram.org/bot" + telegramBotToken + "/setWebhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: "https://nihal-ai-node.onrender.com/api/telegram/bot-webhook",
+        secret_token: telegramWebhookSecret,
+        allowed_updates: ["message"],
+        drop_pending_updates: false
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) {
+      console.error("[Telegram bot] Webhook registration failed:", response.status, String(result.description || "Telegram API error").slice(0, 180));
+      return;
+    }
+    console.info("[Telegram bot] Webhook registered successfully.");
+  } catch (error) {
+    console.error("[Telegram bot] Webhook registration error:", String(error.message || error).slice(0, 180));
+  }
+}
+
 // Validate Telegram Mini App initData and record one privacy-preserving unique-user event.
 app.post("/api/telegram/track", async (req, res) => {
   try {
