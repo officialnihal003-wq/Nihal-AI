@@ -1490,7 +1490,7 @@ function extractAdCopy(prompt, label) {
 }
 function sendImageJsonResponse(res, body) {
   const serializedBytes = Buffer.byteLength(JSON.stringify(body), "utf8");
-  res.set("Cache-Control", "no-store");
+  if (typeof res.set === "function") res.set("Cache-Control", "no-store");
   console.info("IMAGE_HTTP_RESPONSE_QUEUED", JSON.stringify({ bytes: serializedBytes }));
   // Use Express's standard JSON responder so it owns serialization, headers,
   // content length and socket completion consistently in WebView clients.
