@@ -228,13 +228,13 @@ app.get("/api/admin/lifetime-metrics", async (req,res)=>{
       const page=await response.json();if(!Array.isArray(page))throw new Error("Unexpected analytics response.");
       rows.push(...page);more=page.length===1000;offset+=page.length;
     }
-    const count=t=>rows.filter(x=>x.event_type===t).length,unique=t=>new Set(rows.filter(x=>x.event_type===t&&x.visitor_id).map(x=>x.visitor_id)).size;
+    const count=t=>rows.filter(x=>x.event_type===t).length,unique=t=>new Set(rows.filter(x=>x.event_type===t&&x.visitor_id).map(x=>x.visitor_id)).size;const now=Date.now(),activeSince=ms=>new Set(rows.filter(x=>x.event_type==="page_view"&&x.visitor_id&&Date.parse(x.created_at)>=now-ms).map(x=>x.visitor_id)).size;
     const monetag=rows.filter(x=>x.event_type==="ad_paid"&&x.metadata?.provider==="monetag");
     const monetagEstimated=monetag.reduce((sum,x)=>sum+Number(x.metadata?.estimated_price||0),0);
     let apkDownloads=null;
     try{const gh=await fetch("https://api.github.com/repos/officialnihal003-wq/Nihal-AI/releases/tags/android-latest",{headers:{Accept:"application/vnd.github+json"},signal:AbortSignal.timeout(10000)});const release=await gh.json();if(gh.ok)apkDownloads=(release.assets||[]).find(x=>x.name==="Nihal-AI.apk")?.download_count??0;}catch(_){}
     res.setHeader("Cache-Control","no-store");
-    res.json({ok:true,generatedAt:new Date().toISOString(),eventsLoaded:rows.length,totals:{visits:count("page_view"),uniqueVisitors:unique("page_view"),signups:count("user_signup"),signupUsers:unique("user_signup"),logins:count("user_login"),loginUsers:unique("user_login"),firstOpens:count("app_first_open"),chats:count("chat_use"),images:count("image_use"),videos:count("video_use"),telegramUsers:unique("telegram_user_open"),telegramOpens:count("telegram_user_open"),apkDownloads,monetagValuedEvents:monetag.length,monetagEstimatedUsd:Number(monetagEstimated.toFixed(8))},recent:rows.slice(-35).reverse().map(x=>({event:x.event_type,platform:x.platform||"",createdAt:x.created_at}))});
+    res.json({ok:true,generatedAt:new Date().toISOString(),eventsLoaded:rows.length,totals:{visits:count("page_view"),uniqueVisitors:unique("page_view"),activeVisitors24h:activeSince(24*60*60*1000),activeVisitors7d:activeSince(7*24*60*60*1000),signups:count("user_signup"),signupUsers:unique("user_signup"),logins:count("user_login"),loginUsers:unique("user_login"),firstOpens:count("app_first_open"),chats:count("chat_use"),images:count("image_use"),videos:count("video_use"),telegramUsers:unique("telegram_user_open"),telegramOpens:count("telegram_user_open"),apkDownloads,monetagValuedEvents:monetag.length,monetagEstimatedUsd:Number(monetagEstimated.toFixed(8))},recent:rows.slice(-35).reverse().map(x=>({event:x.event_type,platform:x.platform||"",createdAt:x.created_at}))});
   }catch(error){console.error("[Admin lifetime metrics]",String(error.message||error).slice(0,180));res.status(502).json({error:"Lifetime analytics could not be loaded."});}
 });
 
