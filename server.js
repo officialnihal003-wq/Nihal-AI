@@ -265,8 +265,9 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
     if (command === "/promo") {
       if (!senderId || message.sender_chat || Number(senderId) !== PROMO_OWNER_USER_ID) {
         if (["group", "supergroup"].includes(chat.type)) {
-          await sendMessage(chatId, "Only the authorized owner account can control /promo.");
+          await sendMessage(chatId, "Promo owner ID mismatch. Telegram detected your ID: " + String(senderId || "hidden") + ". Configured owner ID: " + PROMO_OWNER_USER_ID + ".");
         }
+        console.warn("[Telegram promo] Unauthorized /promo sender:", senderId || "hidden", "sender_chat:", Boolean(message.sender_chat));
         return;
       }
       const action = String(text.split(/\\s+/)[1] || "start").toLowerCase();
