@@ -220,23 +220,11 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
         });
         if (!response.ok) console.warn("[Telegram promo] Reply failed:", response.status);
       };
-      if (!senderId || message.sender_chat) {
-        await reply("Please send /promo as your own admin account, not as an anonymous admin.");
-        return;
-      }
-      const memberResponse = await fetch(api + "getChatAdministrators", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId }),
-        signal: AbortSignal.timeout(10000)
-      });
-      const member = await memberResponse.json();
-      if (!memberResponse.ok || !member.ok || !Array.isArray(member.result)) {
-        console.warn("[Telegram promo] Admin lookup failed:", memberResponse.status);
-        await reply("Could not verify group admins. Please check bot permissions.");
-        return;
-      }
-      if (!member.result.some(admin => admin.user?.id === senderId && ["administrator", "creator"].includes(admin.status))) {
-        await reply("Only group admins can use /promo.");
+      // Only the configured owner account may trigger group promotions.
+      // This does not require the bot to be a group administrator.
+      const PROMO_OWNER_USER_ID = 7644008711;
+      if (!senderId || message.sender_chat || Number(senderId) !== PROMO_OWNER_USER_ID) {
+        await reply("Only the authorized owner account can use /promo. Send it from your personal Telegram account.");
         return;
       }
       const promotions = [
