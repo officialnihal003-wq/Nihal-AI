@@ -315,8 +315,11 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
         if (run.index < promotions.length) {
           run.timer = setTimeout(sendNext, 30000);
         } else {
-          telegramPromoRun = null;
-          console.info("[Telegram promo] One-time sequence completed for " + groups.length + " group(s).");
+          // Repeat the complete 3-message sequence every 6 hours.
+          // Each message remains separated by 30 seconds.
+          run.index = 0;
+          console.info("[Telegram promo] Sequence completed for " + groups.length + " group(s); next cycle in 6 hours.");
+          run.timer = setTimeout(sendNext, 6 * 60 * 60 * 1000);
         }
       };
       await sendNext();
