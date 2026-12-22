@@ -203,6 +203,9 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
     const message = req.body?.message;
     const chatId = message?.chat?.id;
     const text = String(message?.text || "").trim();
+    if (chatId && ["group", "supergroup"].includes(message?.chat?.type) && /^\/promo(?:@[^\s]+)?(?:\s|$)/i.test(text)) {
+      console.info("[Telegram promo] Group command received");
+    }
     if (!chatId || !text.startsWith("/")) return;
     const command = text.split(/\s+/)[0].split("@")[0].toLowerCase();
     // Group promotions are sent only when a group admin explicitly requests /promo.
