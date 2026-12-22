@@ -208,15 +208,34 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
     // Group promotions are sent only when a group admin explicitly requests /promo.
     if (command === "/promo" && ["group", "supergroup"].includes(message.chat.type)) {
       const senderId = message.from?.id;
-      if (!senderId || message.sender_chat) return;
       const api = "https://api.telegram.org/bot" + telegramBotToken + "/";
-      const memberResponse = await fetch(api + "getChatMember", {
+      const reply = async (text) => {
+        const response = await fetch(api + "sendMessage", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId, text }),
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!response.ok) console.warn("[Telegram promo] Reply failed:", response.status);
+      };
+      if (!senderId || message.sender_chat) {
+        await reply("Please send /promo as your own admin account, not as an anonymous admin.");
+        return;
+      }
+      const memberResponse = await fetch(api + "getChatAdministrators", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, user_id: senderId }),
+        body: JSON.stringify({ chat_id: chatId }),
         signal: AbortSignal.timeout(10000)
       });
       const member = await memberResponse.json();
-      if (!memberResponse.ok || !member.ok || !["administrator", "creator"].includes(member.result?.status)) return;
+      if (!memberResponse.ok || !member.ok || !Array.isArray(member.result)) {
+        console.warn("[Telegram promo] Admin lookup failed:", memberResponse.status);
+        await reply("Could not verify group admins. Please check bot permissions.");
+        return;
+      }
+      if (!member.result.some(admin => admin.user?.id === senderId && ["administrator", "creator"].includes(admin.status))) {
+        await reply("Only group admins can use /promo.");
+        return;
+      }
       const promotions = [
         "🤖 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 — 𝗬𝗼𝘂𝗿 𝗣𝗲𝗿𝘀𝗼𝗻𝗮𝗹 𝗔𝗜 𝗔𝘀𝘀𝗶𝘀𝘁𝗮𝗻𝘁\n\n📲 𝗗𝗼𝘄𝗻𝗹𝗼𝗮𝗱 𝗢𝗳𝗳𝗶𝗰𝗶𝗮𝗹 𝗔𝗣𝗞:\nhttps://nihal-ai-node.onrender.com/download.html",
         "𝟭𝟬𝟬𝟬𝟬+ 𝗺𝗲𝗺𝗯𝗲𝗿 𝟱𝟬𝟬𝟬+ 𝗼𝗻𝗹𝗶𝗻𝗲 𝗷𝗮𝗹𝗱𝗶 𝗷𝗮𝗸𝗮𝗿 𝗮𝗱𝗱 𝗵𝗼❗ 𝗽𝗿𝗼𝗺𝗼𝘁𝗶𝗼𝗻𝗮𝗹 𝗺𝗲𝘀𝘀𝗮𝗴𝗲\n\nhttps://t.me/+8ILA8PjrtJJlZWQ9\nhttps://t.me/+8ILA8PjrtJJlZWQ9\n\n𝗬𝗮𝗵𝗮 𝘀𝗶𝗿𝗳 𝘀𝘂𝗯𝟰𝘀𝘂𝗯 𝗵𝗼𝘁𝗮 𝗵. 𝗞𝗼𝗶 𝗯𝗵𝗶 𝘀𝗼𝗰𝗶𝗮𝗹 𝗺𝗲𝗱𝗶𝗮 𝗵𝗼...",
@@ -228,7 +247,10 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
           body: JSON.stringify({ chat_id: chatId, text: promotion }),
           signal: AbortSignal.timeout(12000)
         });
-        if (!response.ok) break;
+        if (!response.ok) {
+          console.warn("[Telegram promo] Send failed:", response.status, (await response.text()).slice(0, 180));
+          break;
+        }
       }
       return;
     }
