@@ -192,65 +192,117 @@ const telegramBotToken = String(process.env.TELEGRAM_BOT_TOKEN || "");
 const telegramWebhookSecret = telegramBotToken
   ? require("crypto").createHash("sha256").update("NihalAI Telegram webhook|" + telegramBotToken).digest("hex")
   : "";
+// Telegram group registry and owner-controlled one-time promotion sequence.
+// Groups are registered when the bot receives a message in them. Registry and active
+// sequence are process-local; a server restart clears them.
+const telegramPromoGroups = new Map();
+let telegramPromoRun = null;
+
 app.post("/api/telegram/bot-webhook", async (req, res) => {
   if (!telegramBotToken || !telegramWebhookSecret ||
       req.get("X-Telegram-Bot-Api-Secret-Token") !== telegramWebhookSecret) {
     return res.sendStatus(401);
   }
-  // Acknowledge promptly; Telegram retries webhook deliveries that time out.
   res.sendStatus(200);
   try {
     const message = req.body?.message;
-    const chatId = message?.chat?.id;
+    const chat = message?.chat;
+    const chatId = chat?.id;
     const text = String(message?.text || "").trim();
-    if (chatId && ["group", "supergroup"].includes(message?.chat?.type) && /^\/promo(?:@[^\s]+)?(?:\s|$)/i.test(text)) {
-      console.info("[Telegram promo] Group command received");
-    }
     if (!chatId || !text.startsWith("/")) return;
-    const command = text.split(/\s+/)[0].split("@")[0].toLowerCase();
-    // Group promotions are sent only when a group admin explicitly requests /promo.
-    if (command === "/promo" && ["group", "supergroup"].includes(message.chat.type)) {
-      const senderId = message.from?.id;
-      const api = "https://api.telegram.org/bot" + telegramBotToken + "/";
-      const reply = async (text) => {
-        const response = await fetch(api + "sendMessage", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: chatId, text }),
-          signal: AbortSignal.timeout(12000)
-        });
-        if (!response.ok) console.warn("[Telegram promo] Reply failed:", response.status);
-      };
-      // Only the configured owner account may trigger group promotions.
-      // This does not require the bot to be a group administrator.
-      const PROMO_OWNER_USER_ID = 7644008711;
+
+    if (["group", "supergroup"].includes(chat?.type)) {
+      telegramPromoGroups.set(String(chatId), { chatId, title: String(chat.title || "Telegram group").slice(0, 100) });
+    }
+
+    const command = text.split(/\\s+/)[0].split("@")[0].toLowerCase();
+    const senderId = message.from?.id;
+    const PROMO_OWNER_USER_ID = 7644008711;
+    const api = "https://api.telegram.org/bot" + telegramBotToken + "/";
+    const sendMessage = async (targetChatId, body) => {
+      const response = await fetch(api + "sendMessage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: targetChatId, text: body }),
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => "")).slice(0, 180);
+        console.warn("[Telegram promo] Send failed:", response.status, detail);
+        return false;
+      }
+      return true;
+    };
+
+    // Owner-only controls. /promo start sends one 3-message sequence to every
+    // group currently registered; each message is separated by 30 seconds.
+    // /promo stop cancels any remaining messages. No endless repeat is scheduled.
+    if (command === "/promo") {
       if (!senderId || message.sender_chat || Number(senderId) !== PROMO_OWNER_USER_ID) {
-        await reply("Only the authorized owner account can use /promo. Send it from your personal Telegram account.");
+        if (["group", "supergroup"].includes(chat.type)) {
+          await sendMessage(chatId, "Only the authorized owner account can control /promo.");
+        }
+        return;
+      }
+      const action = String(text.split(/\\s+/)[1] || "start").toLowerCase();
+      if (action === "stop") {
+        if (telegramPromoRun) {
+          clearTimeout(telegramPromoRun.timer);
+          telegramPromoRun.stopped = true;
+          telegramPromoRun = null;
+        }
+        await sendMessage(chatId, "🛑 Promotion sequence stopped.");
+        return;
+      }
+      if (action !== "start") {
+        await sendMessage(chatId, "Use /promo start or /promo stop.");
+        return;
+      }
+      if (telegramPromoRun) {
+        await sendMessage(chatId, "A promotion sequence is already running. Use /promo stop first.");
+        return;
+      }
+      const groups = [...telegramPromoGroups.values()];
+      if (!groups.length) {
+        await sendMessage(chatId, "No groups registered yet. Add the bot to each group and let it receive a message there, then run /promo start again.");
         return;
       }
       const promotions = [
-        "🤖 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 — 𝗬𝗼𝘂𝗿 𝗣𝗲𝗿𝘀𝗼𝗻𝗮𝗹 𝗔𝗜 𝗔𝘀𝘀𝗶𝘀𝘁𝗮𝗻𝘁\n\n📲 𝗗𝗼𝘄𝗻𝗹𝗼𝗮𝗱 𝗢𝗳𝗳𝗶𝗰𝗶𝗮𝗹 𝗔𝗣𝗞:\nhttps://nihal-ai-node.onrender.com/download.html",
-        "𝟭𝟬𝟬𝟬𝟬+ 𝗺𝗲𝗺𝗯𝗲𝗿 𝟱𝟬𝟬𝟬+ 𝗼𝗻𝗹𝗶𝗻𝗲 𝗷𝗮𝗹𝗱𝗶 𝗷𝗮𝗸𝗮𝗿 𝗮𝗱𝗱 𝗵𝗼❗ 𝗽𝗿𝗼𝗺𝗼𝘁𝗶𝗼𝗻𝗮𝗹 𝗺𝗲𝘀𝘀𝗮𝗴𝗲\n\nhttps://t.me/+8ILA8PjrtJJlZWQ9\nhttps://t.me/+8ILA8PjrtJJlZWQ9\n\n𝗬𝗮𝗵𝗮 𝘀𝗶𝗿𝗳 𝘀𝘂𝗯𝟰𝘀𝘂𝗯 𝗵𝗼𝘁𝗮 𝗵. 𝗞𝗼𝗶 𝗯𝗵𝗶 𝘀𝗼𝗰𝗶𝗮𝗹 𝗺𝗲𝗱𝗶𝗮 𝗵𝗼...",
-        "𝗜𝗻 𝘁𝗵𝗶𝘀 𝗰𝗵𝗮𝗻𝗻𝗲𝗹 𝗮𝗹𝗹 𝗹𝗶𝗻𝗸 𝘀𝗵𝗮𝗿𝗶𝗻𝗴 𝗴𝗿𝗼𝘂𝗽𝘀 𝗮𝗿𝗲 𝘁𝗵𝗲𝗿𝗲. 🖇️🔗\n\nhttps://t.me/Link_CollectionHub"
+        "🤖 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 — 𝗬𝗼𝘂𝗿 𝗣𝗲𝗿𝘀𝗼𝗻𝗮𝗹 𝗔𝗜 𝗔𝘀𝘀𝗶𝘀𝘁𝗮𝗻𝘁\\n\\n📲 𝗗𝗼𝘄𝗻𝗹𝗼𝗮𝗱 𝗢𝗳𝗳𝗶𝗰𝗶𝗮𝗹 𝗔𝗣𝗞:\\nhttps://nihal-ai-node.onrender.com/download.html",
+        "𝟭𝟬𝟬𝟬𝟬+ 𝗺𝗲𝗺𝗯𝗲𝗿 𝟱𝟬𝟬𝟬+ 𝗼𝗻𝗹𝗶𝗻𝗲 𝗷𝗮𝗹𝗱𝗶 𝗷𝗮𝗸𝗮𝗿 𝗮𝗱𝗱 𝗵𝗼❗ 𝗽𝗿𝗼𝗺𝗼𝘁𝗶𝗼𝗻𝗮𝗹 𝗺𝗲𝘀𝘀𝗮𝗴𝗲\\n\\nhttps://t.me/+8ILA8PjrtJJlZWQ9\\n\\n𝗬𝗮𝗵𝗮 𝘀𝗶𝗿𝗳 𝘀𝘂𝗯𝟰𝘀𝘂𝗯 𝗵𝗼𝘁𝗮 𝗵. 𝗞𝗼𝗶 𝗯𝗵𝗶 𝘀𝗼𝗰𝗶𝗮𝗹 𝗺𝗲𝗱𝗶𝗮 𝗵𝗼...",
+        "𝗜𝗻 𝘁𝗵𝗶𝘀 𝗰𝗵𝗮𝗻𝗻𝗲𝗹 𝗮𝗹𝗹 𝗹𝗶𝗻𝗸 𝘀𝗵𝗮𝗿𝗶𝗻𝗴 𝗴𝗿𝗼𝘂𝗽𝘀 𝗮𝗿𝗲 𝘁𝗵𝗲𝗿𝗲. 🖇️🔗\\n\\nhttps://t.me/Link_CollectionHub"
       ];
-      for (const promotion of promotions) {
-        const response = await fetch(api + "sendMessage", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: chatId, text: promotion }),
-          signal: AbortSignal.timeout(12000)
-        });
-        if (!response.ok) {
-          console.warn("[Telegram promo] Send failed:", response.status, (await response.text()).slice(0, 180));
-          break;
+      const run = { stopped: false, timer: null, index: 0 };
+      telegramPromoRun = run;
+      await sendMessage(chatId, "✅ Promotion sequence started for " + groups.length + " registered group(s). One message will be sent every 30 seconds. Use /promo stop to cancel.");
+      const sendNext = async () => {
+        if (run.stopped || telegramPromoRun !== run) return;
+        if (run.index >= promotions.length) {
+          telegramPromoRun = null;
+          return;
         }
-      }
+        const promotion = promotions[run.index++];
+        for (const group of groups) {
+          if (run.stopped || telegramPromoRun !== run) return;
+          await sendMessage(group.chatId, promotion);
+        }
+        if (run.index < promotions.length) {
+          run.timer = setTimeout(sendNext, 30000);
+        } else {
+          telegramPromoRun = null;
+          console.info("[Telegram promo] One-time sequence completed for " + groups.length + " group(s).");
+        }
+      };
+      await sendNext();
       return;
     }
+
     if (command !== "/start") return;
     const crypto = require("crypto");
     const userId = message?.from?.id;
     if (userId) {
       const visitorId = "bot_" + crypto.createHmac("sha256", telegramBotToken).update(String(userId)).digest("hex").slice(0, 32);
-      const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
+      const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\\/$/, "");
       const serviceKey = process.env.supabase_service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (supabaseUrl && serviceKey) {
         const event = { event_type: "bot_start", visitor_id: visitorId, platform: "telegram", created_at: new Date().toISOString(), metadata: { source: "telegram_bot_start" } };
@@ -264,22 +316,16 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
     }
     const replyMarkup = {
       inline_keyboard: [
-        [{
-          text: "📲 Download Official APK",
-          url: "https://github.com/officialnihal003-wq/Nihal-AI/releases/download/android-latest/Nihal-AI.apk"
-        }],
-        [{
-          text: "📢 Official Updates Channel",
-          url: "https://t.me/NihalAI_Updates"
-        }]
+        [{ text: "📲 Download Official APK", url: "https://github.com/officialnihal003-wq/Nihal-AI/releases/download/android-latest/Nihal-AI.apk" }],
+        [{ text: "📢 Official Updates Channel", url: "https://t.me/NihalAI_Updates" }]
       ]
     };
-    const sent = await fetch("https://api.telegram.org/bot" + telegramBotToken + "/sendMessage", {
+    const sent = await fetch(api + "sendMessage", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: chatId,
-        text: "🤖 𝗪𝗲𝗹𝗰𝗼𝗺𝗲 𝘁𝗼 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜\n\n𝗬𝗼𝘂𝗿 𝗽𝗲𝗿𝘀𝗼𝗻𝗮𝗹 𝗔𝗜 𝗮𝘀𝘀𝗶𝘀𝘁𝗮𝗻𝘁 𝗶𝘀 𝗿𝗲𝗮𝗱𝘆!\n\n𝗚𝗲𝘁 𝘁𝗵𝗲 𝗼𝗳𝗳𝗶𝗰𝗶𝗮𝗹 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 𝗮𝗽𝗽 𝗮𝗻𝗱 𝗲𝘅𝗽𝗲𝗿𝗶𝗲𝗻𝗰𝗲 𝘀𝗺𝗮𝗿𝘁𝗲𝗿 𝗔𝗜 𝗮𝘁 𝘆𝗼𝘂𝗿 𝗳𝗶𝗻𝗴𝗲𝗿𝘁𝗶𝗽𝘀.\n\n👇 𝗧𝗮𝗽 𝗯𝗲𝗹𝗼𝘄 𝘁𝗼 𝗱𝗼𝘄𝗻𝗹𝗼𝗮𝗱 𝘁𝗵𝗲 𝗮𝗽𝗽.\n\n📢 𝗢𝗳𝗳𝗶𝗰𝗶𝗮𝗹 𝗨𝗽𝗱𝗮𝘁𝗲𝘀: @NihalAI_Updates\n\n𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 — 𝗦𝗺𝗮𝗿𝘁. 𝗦𝗶𝗺𝗽𝗹𝗲. 𝗣𝗼𝘄𝗲𝗿𝗳𝘂𝗹.",
+        text: "🤖 𝗪𝗲𝗹𝗰𝗼𝗺𝗲 𝘁𝗼 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜\\n\\n𝗬𝗼𝘂𝗿 𝗽𝗲𝗿𝘀𝗼𝗻𝗮𝗹 𝗔𝗜 𝗮𝘀𝘀𝗶𝘀𝘁𝗮𝗻𝘁 𝗶𝘀 𝗿𝗲𝗮𝗱𝘆!\\n\\n𝗚𝗲𝘁 𝘁𝗵𝗲 𝗼𝗳𝗳𝗶𝗰𝗶𝗮𝗹 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 𝗮𝗽𝗽 𝗮𝗻𝗱 𝗲𝘅𝗽𝗲𝗿𝗶𝗲𝗻𝗰𝗲 𝘀𝗺𝗮𝗿𝘁𝗲𝗿 𝗔𝗜 𝗮𝘁 𝘆𝗼𝘂𝗿 𝗳𝗶𝗻𝗴𝗲𝗿𝘁𝗶𝗽𝘀.\\n\\n👇 𝗧𝗮𝗽 𝗯𝗲𝗹𝗼𝘄 𝘁𝗼 𝗱𝗼𝘄𝗻𝗹𝗼𝗮𝗱 𝘁𝗵𝗲 𝗮𝗽𝗽.\\n\\n📢 𝗢𝗳𝗳𝗶𝗰𝗶𝗮𝗹 𝗨𝗽𝗱𝗮𝘁𝗲𝘀: @NihalAI_Updates\\n\\n𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 — 𝗦𝗺𝗮𝗿𝘁. 𝗦𝗶𝗺𝗽𝗹𝗲. 𝗣𝗼𝘄𝗲𝗿𝗳𝘂𝗹.",
         reply_markup: replyMarkup
       }),
       signal: AbortSignal.timeout(12000)
