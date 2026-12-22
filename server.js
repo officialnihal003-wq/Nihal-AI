@@ -206,14 +206,39 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
   res.sendStatus(200);
   try {
     const message = req.body?.message;
-    const chat = message?.chat;
+    const membership = req.body?.my_chat_member;
+    const chat = message?.chat || membership?.chat;
     const chatId = chat?.id;
     const text = String(message?.text || "").trim();
-    if (!chatId || !text.startsWith("/")) return;
+    if (!chatId) return;
 
     if (["group", "supergroup"].includes(chat?.type)) {
       telegramPromoGroups.set(String(chatId), { chatId, title: String(chat.title || "Telegram group").slice(0, 100) });
     }
+
+    // Telegram sends my_chat_member when a group adds/removes the bot.
+    // Welcome once when the bot is newly added; do not start an endless promo loop.
+    if (membership) {
+      const oldStatus = String(membership.old_chat_member?.status || "left");
+      const newStatus = String(membership.new_chat_member?.status || "left");
+      if (["group", "supergroup"].includes(chat.type) &&
+          ["member", "administrator"].includes(newStatus) &&
+          !["member", "administrator"].includes(oldStatus)) {
+        const apiUrl = "https://api.telegram.org/bot" + telegramBotToken + "/sendMessage";
+        const welcome = "🤖 Nihal AI — Your Personal AI Assistant\\n\\n📲 Official APK: https://nihal-ai-node.onrender.com/download.html\\n\\nGroup mein bot add karne ke liye shukriya!";
+        const sent = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId, text: welcome }),
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!sent.ok) console.warn("[Telegram bot] Group welcome failed:", sent.status);
+      }
+      return;
+    }
+
+    // Register groups on ordinary messages too, not only slash commands.
+    if (!message || !text.startsWith("/")) return;
 
     const command = text.split(/\\s+/)[0].split("@")[0].toLowerCase();
     const senderId = message.from?.id;
@@ -350,7 +375,7 @@ async function registerTelegramBotWebhook() {
       body: JSON.stringify({
         url: "https://nihal-ai-node.onrender.com/api/telegram/bot-webhook",
         secret_token: telegramWebhookSecret,
-        allowed_updates: ["message"],
+        allowed_updates: ["message", "my_chat_member"],
         drop_pending_updates: false
       }),
       signal: AbortSignal.timeout(15000)
