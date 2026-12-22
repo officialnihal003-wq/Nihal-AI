@@ -294,9 +294,9 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
         return;
       }
       const promotions = [
-        "🤖 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 — 𝗬𝗼𝘂𝗿 𝗣𝗲𝗿𝘀𝗼𝗻𝗮𝗹 𝗔𝗜 𝗔𝘀𝘀𝗶𝘀𝘁𝗮𝗻𝘁\\n\\n📲 𝗗𝗼𝘄𝗻𝗹𝗼𝗮𝗱 𝗢𝗳𝗳𝗶𝗰𝗶𝗮𝗹 𝗔𝗣𝗞:\\nhttps://nihal-ai-node.onrender.com/download.html",
-        "𝟭𝟬𝟬𝟬𝟬+ 𝗺𝗲𝗺𝗯𝗲𝗿 𝟱𝟬𝟬𝟬+ 𝗼𝗻𝗹𝗶𝗻𝗲 𝗷𝗮𝗹𝗱𝗶 𝗷𝗮𝗸𝗮𝗿 𝗮𝗱𝗱 𝗵𝗼❗ 𝗽𝗿𝗼𝗺𝗼𝘁𝗶𝗼𝗻𝗮𝗹 𝗺𝗲𝘀𝘀𝗮𝗴𝗲\\n\\nhttps://t.me/+8ILA8PjrtJJlZWQ9\\n\\n𝗬𝗮𝗵𝗮 𝘀𝗶𝗿𝗳 𝘀𝘂𝗯𝟰𝘀𝘂𝗯 𝗵𝗼𝘁𝗮 𝗵. 𝗞𝗼𝗶 𝗯𝗵𝗶 𝘀𝗼𝗰𝗶𝗮𝗹 𝗺𝗲𝗱𝗶𝗮 𝗵𝗼...",
-        "𝗜𝗻 𝘁𝗵𝗶𝘀 𝗰𝗵𝗮𝗻𝗻𝗲𝗹 𝗮𝗹𝗹 𝗹𝗶𝗻𝗸 𝘀𝗵𝗮𝗿𝗶𝗻𝗴 𝗴𝗿𝗼𝘂𝗽𝘀 𝗮𝗿𝗲 𝘁𝗵𝗲𝗿𝗲. 🖇️🔗\\n\\nhttps://t.me/Link_CollectionHub"
+        "🤖 𝗡𝗶𝗵𝗮𝗹 𝗔𝗜 — 𝗬𝗼𝘂𝗿 𝗣𝗲𝗿𝘀𝗼𝗻𝗮𝗹 𝗔𝗜 𝗔𝘀𝘀𝗶𝘀𝘁𝗮𝗻𝘁\n\n📲 𝗗𝗼𝘄𝗻𝗹𝗼𝗮𝗱 𝗢𝗳𝗳𝗶𝗰𝗶𝗮𝗹 𝗔𝗣𝗞:\nhttps://nihal-ai-node.onrender.com/download.html",
+        "𝟭𝟬𝟬𝟬𝟬+ 𝗺𝗲𝗺𝗯𝗲𝗿 𝟱𝟬𝟬𝟬+ 𝗼𝗻𝗹𝗶𝗻𝗲 𝗷𝗮𝗹𝗱𝗶 𝗷𝗮𝗸𝗮𝗿 𝗮𝗱𝗱 𝗵𝗼❗ 𝗽𝗿𝗼𝗺𝗼𝘁𝗶𝗼𝗻𝗮𝗹 𝗺𝗲𝘀𝘀𝗮𝗴𝗲\n\nhttps://t.me/+8ILA8PjrtJJlZWQ9\n\n𝗬𝗮𝗵𝗮 𝘀𝗶𝗿𝗳 𝘀𝘂𝗯𝟰𝘀𝘂𝗯 𝗵𝗼𝘁𝗮 𝗵. 𝗞𝗼𝗶 𝗯𝗵𝗶 𝘀𝗼𝗰𝗶𝗮𝗹 𝗺𝗲𝗱𝗶𝗮 𝗵𝗼...",
+        "𝗜𝗻 𝘁𝗵𝗶𝘀 𝗰𝗵𝗮𝗻𝗻𝗲𝗹 𝗮𝗹𝗹 𝗹𝗶𝗻𝗸 𝘀𝗵𝗮𝗿𝗶𝗻𝗴 𝗴𝗿𝗼𝘂𝗽𝘀 𝗮𝗿𝗲 𝘁𝗵𝗲𝗿𝗲. 🖇️🔗\n\nhttps://t.me/Link_CollectionHub"
       ];
       const run = { stopped: false, timer: null, index: 0 };
       telegramPromoRun = run;
