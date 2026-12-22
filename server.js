@@ -302,7 +302,7 @@ app.post("/api/telegram/bot-webhook", async (req, res) => {
     const userId = message?.from?.id;
     if (userId) {
       const visitorId = "bot_" + crypto.createHmac("sha256", telegramBotToken).update(String(userId)).digest("hex").slice(0, 32);
-      const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\\/$/, "");
+      const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
       const serviceKey = process.env.supabase_service_role_key || process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (supabaseUrl && serviceKey) {
         const event = { event_type: "bot_start", visitor_id: visitorId, platform: "telegram", created_at: new Date().toISOString(), metadata: { source: "telegram_bot_start" } };
