@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>Continue to YouTube — Skill Developer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 0,#253b63 0,#101827 52%,#090e18 100%);font-family:Arial,Helvetica,sans-serif;color:#fff}.card{width:min(100%,430px);padding:34px 25px 28px;text-align:center;border:1px solid #ffffff20;border-radius:28px;background:#ffffff0d;box-shadow:0 24px 70px #0008}.logo{width:82px;height:82px;margin:0 auto 20px;border-radius:24px;display:grid;place-items:center;background:#ff0033;font-size:39px;box-shadow:0 10px 30px #ff003355}.eyebrow{color:#a9bddb;font-size:12px;letter-spacing:2px;font-weight:700}.title{font-size:27px;margin:10px 0 8px}.desc{color:#c3cee0;line-height:1.55;font-size:15px;margin:0 0 27px}.btn{display:flex;align-items:center;justify-content:center;gap:11px;width:100%;min-height:60px;border:0;border-radius:16px;background:#ff0033;color:white;font-size:17px;font-weight:800;text-decoration:none;box-shadow:0 9px 24px #ff003344;cursor:pointer}.small{display:block;margin-top:17px;color:#a9bddb;font-size:13px;text-decoration:underline}.note{margin-top:23px;color:#8798b2;font-size:12px;line-height:1.5}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="logo" aria-hidden="true">▶</div>
+  <div class="eyebrow">SKILL DEVELOPER</div>
+  <h1 class="title">Continue to YouTube</h1>
+  <p class="desc">Tap the button below to open the Skill Developer channel in the YouTube app.</p>
+  <a class="btn" id="continue" href="https://www.youtube.com/@skill_developer03">▶&nbsp; Continue to YouTube</a>
+  <a class="small" href="https://www.youtube.com/@skill_developer03">Open channel in browser instead</a>
+  <p class="note">If YouTube does not open, use the browser option above. Sign in to YouTube to subscribe.</p>
+</main>
+<script>
+(function(){
+  var channel='https://www.youtube.com/@skill_developer03';
+  var button=document.getElementById('continue');
+  var ua=navigator.userAgent||'';
+  button.addEventListener('click',function(e){
+    if(/Android/i.test(ua)){
+      e.preventDefault();
+      var intent='intent://www.youtube.com/@skill_developer03#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url='+encodeURIComponent(channel)+';end';
+      window.location.href=intent;
+      window.setTimeout(function(){window.location.href=channel;},1800);
+    }
+  });
+})();
+</script>
+</body>
+</html>
