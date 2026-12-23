@@ -15,21 +15,20 @@
   <div class="eyebrow">SKILL DEVELOPER</div>
   <h1 class="title">Continue to YouTube</h1>
   <p class="desc">Tap the button below to open the Skill Developer channel in the YouTube app.</p>
-  <a class="btn" id="continue" href="https://www.youtube.com/@skill_developer03">▶&nbsp; Continue to YouTube</a>
-  <a class="small" href="https://www.youtube.com/@skill_developer03">Open channel in browser instead</a>
+  <a class="btn" id="continue" href="https://www.youtube.com/@skill_developer03?sub_confirmation=1">▶&nbsp; Continue to YouTube</a>
+  <a class="small" href="https://www.youtube.com/@skill_developer03?sub_confirmation=1">Open channel in browser instead</a>
   <p class="note">If YouTube does not open, use the browser option above. Sign in to YouTube to subscribe.</p>
 </main>
 <script>
 (function(){
-  var channel='https://www.youtube.com/@skill_developer03';
+  var channel='https://www.youtube.com/@skill_developer03?sub_confirmation=1';
   var button=document.getElementById('continue');
   var ua=navigator.userAgent||'';
   button.addEventListener('click',function(e){
     if(/Android/i.test(ua)){
       e.preventDefault();
-      var intent='intent://www.youtube.com/@skill_developer03#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url='+encodeURIComponent(channel)+';end';
+      var intent='intent://www.youtube.com/@skill_developer03?sub_confirmation=1#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url='+encodeURIComponent(channel)+';end';
       window.location.href=intent;
-      window.setTimeout(function(){window.location.href=channel;},1800);
     }
   });
 })();
